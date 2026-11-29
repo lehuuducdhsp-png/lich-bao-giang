@@ -37,6 +37,77 @@
     return raw||'Không thực hiện được thao tác.';
   }
 
+
+  // TEST #115: server-verified state, no local-storage override.
+  function maintenanceDecision(data,error){if(error||!data||typeof data.enabled!=="boolean"||typeof data.is_owner!=="boolean")return "unknown";return data.enabled&&!data.is_owner?"blocked":"allowed"}
+  let maintenanceStatus=null, maintenanceBusy=false, maintenanceBlocked=false, maintenanceTimer=null, maintenanceGeneration=0;
+  async function readMaintenance(){
+    try{
+      const {data,error}=await api.client.rpc('lbg_maintenance_status');
+      return {data,decision:maintenanceDecision(data,error)};
+    }catch(error){return {data:null,decision:'unknown'}}
+  }
+  function maintenanceOverlay(decision){
+    maintenanceBlocked=true;
+    let panel=q('lbgMaintenanceGate');
+    if(!panel){
+      panel=document.createElement('div');panel.id='lbgMaintenanceGate';
+      panel.setAttribute('role','alertdialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','lbgMaintenanceTitle');
+      panel.style.cssText='position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:20px;background:linear-gradient(145deg,#fff4ea,#f8c794);overflow:auto';
+      panel.innerHTML='<section style="max-width:460px;width:100%;padding:26px;background:#fff;border-radius:24px;text-align:center;color:#51382b;box-shadow:0 16px 60px #51382b33"><h2 id="lbgMaintenanceTitle"></h2><p id="lbgMaintenanceMessage"></p><button type="button" class="btn outline" id="lbgMaintenanceRetry">Kiểm tra lại</button> <button type="button" class="btn outline" id="lbgMaintenanceLogout">Đăng xuất</button></section>';
+      document.body.appendChild(panel);
+      q('lbgMaintenanceRetry').onclick=()=>refreshMaintenance();
+      q('lbgMaintenanceLogout').onclick=async()=>{try{const {error}=await api.client.auth.signOut();if(error)throw error;location.reload()}catch(error){q('lbgMaintenanceMessage').textContent='Không đăng xuất được. Vui lòng thử lại.'}};
+      // Prevent interaction with content behind the overlay. Reload restores normal DOM.
+      for(const el of document.body.children)if(el!==panel&&el.tagName!=='SCRIPT'&&el.tagName!=='STYLE')el.inert=true;
+      panel.querySelector('button').focus();
+    }
+    q('lbgMaintenanceTitle').textContent=decision==='blocked'?'WEBSITE ĐANG BẢO TRÌ':'CHƯA XÁC MINH ĐƯỢC TRẠNG THÁI HỆ THỐNG';
+    q('lbgMaintenanceMessage').textContent=decision==='blocked'?'Hệ thống Lịch báo giảng đang được cập nhật. Quý thầy cô vui lòng truy cập lại sau. Xin cảm ơn!':'Vui lòng kiểm tra kết nối mạng và thử lại. Dữ liệu đã lưu không bị xóa.';
+    document.body.classList.add('lbg-auth-locked');
+  }
+  function updateMaintenanceButton(){
+    const b=q('lbgMaintenanceToggle');if(!b)return;
+    const owner=maintenanceStatus?.is_owner===true;
+    b.hidden=!owner;b.disabled=maintenanceBusy||!owner;
+    b.textContent=maintenanceStatus?.enabled?'Tắt bảo trì':'Bật bảo trì';
+    b.setAttribute('aria-pressed',String(maintenanceStatus?.enabled===true));
+  }
+  async function refreshMaintenance(){
+    if(!api.client||!api.session||maintenanceBusy)return;
+    const generation=maintenanceGeneration;
+    maintenanceBusy=true;updateMaintenanceButton();
+    try{
+      const result=await readMaintenance();
+      if(generation!==maintenanceGeneration)return;
+      if(result.decision!=='allowed'){maintenanceOverlay(result.decision);return}
+      maintenanceStatus=result.data;
+      if(maintenanceBlocked){location.reload();return}
+    }finally{maintenanceBusy=false;updateMaintenanceButton()}
+  }
+  function startMaintenancePolling(){
+    if(maintenanceTimer)return;
+    maintenanceTimer=setInterval(()=>{if(!document.hidden)refreshMaintenance()},30000);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMaintenance()});
+    window.addEventListener('online',refreshMaintenance);
+  }
+  async function toggleMaintenance(){
+    if(maintenanceBusy||maintenanceBlocked||maintenanceStatus?.is_owner!==true||!api.session)return;
+    const next=!maintenanceStatus.enabled;
+    if(!window.confirm(next?'Bật bảo trì? Tất cả tài khoản khác sẽ bị chặn truy cập.':'Tắt bảo trì và mở lại website cho các tài khoản khác?'))return;
+    const generation=maintenanceGeneration;
+    maintenanceBusy=true;updateMaintenanceButton();
+    try{
+      const {error}=await api.client.rpc('lbg_set_maintenance',{p_enabled:next});
+      if(error)throw error;
+      const result=await readMaintenance();
+      if(generation!==maintenanceGeneration)return;
+      if(result.decision!=='allowed'||result.data?.is_owner!==true||result.data.enabled!==next)throw new Error('Chưa xác nhận được trạng thái mới.');
+      maintenanceStatus=result.data;
+    }catch(error){alert('Chưa xác nhận được thao tác bảo trì: '+translateAuthError(error))}
+    finally{maintenanceBusy=false;updateMaintenanceButton();refreshMaintenance()}
+  }
+
   function gate(){
     if(q('lbgAuthGate'))return;
     document.body.classList.add('lbg-auth-locked');
@@ -65,21 +136,36 @@
     api.readyNotified=true;api.readyHandlers.forEach(fn=>{try{fn(api)}catch(e){console.error(e)}})
   }
   async function accept(session){
+    const generation=++maintenanceGeneration;
     api.session=session;
     if(!session){
+      if(maintenanceBlocked){location.reload();return}
+      maintenanceStatus=null;updateMaintenanceButton();
       api.profile=null;api.readyNotified=false;gate();api.logoutHandlers.forEach(fn=>{try{fn(api)}catch(e){console.error(e)}});return
     }
     try{
-      api.profile=await profileFor(session);await api.client.rpc('mark_login');closeGate();userbar();roleVisibility();
+      startMaintenancePolling();
+      const maintenance=await readMaintenance();
+      if(generation!==maintenanceGeneration)return;
+      if(maintenance.decision!=='allowed'){maintenanceOverlay(maintenance.decision);return}
+      if(maintenanceBlocked){location.reload();return}
+      maintenanceStatus=maintenance.data;
+      const profile=await profileFor(session);
+      if(generation!==maintenanceGeneration)return;
+      api.profile=profile;await api.client.rpc('mark_login');
+      if(generation!==maintenanceGeneration)return;
+      closeGate();userbar();roleVisibility();
       if(api.profile.must_change_password){passwordGate(true);return}
       q('lbgPasswordGate')?.remove();document.body.classList.remove('lbg-auth-locked');notifyReady()
     }catch(error){
+      if(generation!==maintenanceGeneration)return;
       await api.client.auth.signOut();api.session=null;api.profile=null;api.readyNotified=false;gate();const m=q('lbgLoginMsg');if(m)m.textContent=translateAuthError(error)
     }
   }
   function userbar(){
     let b=q('lbgUserBar');if(!b){b=document.createElement('div');b.id='lbgUserBar';b.className='lbg-userbar';document.querySelector('header.top')?.insertAdjacentElement('afterend',b)}
-    b.innerHTML=`<span class="lbg-userchip"><b>${esc(api.profile.display_name||api.profile.username)}</b> • ${esc(roleName(api.profile.role))}</span><button class="btn outline mini" id="lbgChangePass">Đổi mật khẩu</button><button class="btn outline danger mini" id="lbgLogout">Đăng xuất</button>`;
+    b.innerHTML=`<span class="lbg-userchip"><b>${esc(api.profile.display_name||api.profile.username)}</b> • ${esc(roleName(api.profile.role))}</span><button class="btn outline mini" id="lbgChangePass">Đổi mật khẩu</button><button class="btn outline mini" id="lbgMaintenanceToggle" hidden>Bật bảo trì</button><button class="btn outline danger mini" id="lbgLogout">Đăng xuất</button>`;
+    q('lbgMaintenanceToggle').onclick=toggleMaintenance;updateMaintenanceButton();
     q('lbgChangePass').onclick=()=>passwordGate(false);q('lbgLogout').onclick=()=>api.client.auth.signOut()
   }
   function roleVisibility(){const owner=api.isOwner();document.querySelectorAll('button,a').forEach(el=>{if(/Google Sheets/i.test(txt(el.textContent)))el.classList.toggle('lbg-role-hidden',!owner)});document.documentElement.dataset.lbgRole=api.profile.role}
