@@ -66,12 +66,13 @@
   function appendScript(src,onload){const script=document.createElement('script');script.src=src;script.async=false;if(onload)script.onload=onload;document.body.appendChild(script);return script}
   function loadCommonModules(){appendScript('ga-editor.js?v=20260801.1');appendScript('multi-teacher-v5.js?v=20260913.1');appendScript('conflict-check-v5.js?v=20260803.1');appendScript('teacher-intelligence-v6.js?v=20261127.2');appendScript('weekly-stats-enhancement-v8.js?v=20261122.1')}
   function loadDependentScripts(){
+    const showAuthConfigError=()=>{const d=document.createElement('div');d.setAttribute('role','alert');d.style.cssText='position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#fff9f5;padding:20px;text-align:center';d.textContent='Không xác minh được cấu hình đăng nhập. Vui lòng tải lại trang.';document.body.appendChild(d);for(const el of document.body.children)if(el!==d&&el.tagName!=='SCRIPT'&&el.tagName!=='STYLE')el.inert=true};
     const startMode=()=>{
       if(window.LBG_SUPABASE_CONFIG?.enabled){
-        appendScript('auth-core-v2.js?v=20260810.1',()=>{appendScript('cloud-sync-v1.js?v=20260803.4');appendScript('owner-admin-v2.js?v=20260803.1');appendScript('sheets-sync-owner-v2.js?v=20260803.2')});loadCommonModules();
-      }else{appendScript('sheets-sync.js?v=20260801.8');loadCommonModules()}
+        appendScript('auth-core-v2.js?v=20261129.115',()=>{appendScript('cloud-sync-v1.js?v=20260803.4');appendScript('owner-admin-v2.js?v=20260803.1');appendScript('sheets-sync-owner-v2.js?v=20260803.2')});loadCommonModules();
+      }else{showAuthConfigError()}
     };
-    const supabaseConfig=document.createElement('script');supabaseConfig.src='supabase-config.js?v=20260803.4';supabaseConfig.async=false;supabaseConfig.onload=startMode;supabaseConfig.onerror=()=>{appendScript('sheets-sync.js?v=20260801.8');loadCommonModules()};document.body.appendChild(supabaseConfig)
+    const supabaseConfig=document.createElement('script');supabaseConfig.src='supabase-config.js?v=20260803.4';supabaseConfig.async=false;supabaseConfig.onload=startMode;supabaseConfig.onerror=showAuthConfigError;document.body.appendChild(supabaseConfig)
   }
   const config=document.createElement('script');config.src='school-year-config.js?v=20260801.1';config.async=false;config.onload=loadDependentScripts;config.onerror=loadDependentScripts;document.body.appendChild(config)
 })();
