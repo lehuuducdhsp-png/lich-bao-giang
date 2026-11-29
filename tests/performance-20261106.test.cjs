@@ -24,3 +24,26 @@ assert.match(assist,/reportObserver\?\.disconnect\(\)/);
 assert.doesNotMatch(assist,/setInterval\(queue,900\)/);
 assert.ok(!/lbg-performance-preview/.test(read('index-core.html')),'Không thay đổi lõi bài giảng');
 console.log('PASS: hiệu năng TEST có cập nhật bằng sự kiện, chống vòng lặp DOM và giữ nguyên lõi Giáo án.');
+
+// Maintenance decisions execute the actual function from the auth source.
+const vm=require('node:vm'),auth=read('auth-core-v2.js');
+new vm.Script(auth);
+const decisionSource=auth.match(/function maintenanceDecision\(data,error\)\{[^\n]+\}/)?.[0];
+assert.ok(decisionSource,'maintenance status validator missing');
+const decision=vm.runInNewContext('('+decisionSource+')');
+for(const [data,error,expected] of [
+ [{enabled:false,is_owner:false},null,'allowed'],
+ [{enabled:false,is_owner:true},null,'allowed'],
+ [{enabled:true,is_owner:false},null,'blocked'],
+ [{enabled:true,is_owner:true},null,'allowed'],
+ [null,null,'unknown'],
+ [{enabled:true},null,'unknown'],
+ [{enabled:'false',is_owner:true},null,'unknown'],
+ [{enabled:false,is_owner:true},{message:'offline'},'unknown']
+])assert.equal(decision(data,error),expected);
+assert.ok(auth.indexOf('const maintenance=await readMaintenance()')<auth.indexOf('const profile=await profileFor(session)'));
+assert.match(auth,/rpc\('lbg_set_maintenance',\{p_enabled:next\}\)/);
+assert.match(auth,/maintenanceStatus\?\.is_owner!==true/);
+assert.match(auth,/setInterval\(\(\)=>\{if\(!document\.hidden\)refreshMaintenance\(\)\},30000\)/);
+assert.match(analysis,/auth-core-v2\.js\?v=20261129\.115/);
+console.log('PASS: 8 maintenance decision cases, server status before profile, owner toggle, polling and cache chain');
