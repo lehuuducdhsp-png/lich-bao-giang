@@ -7,7 +7,7 @@
   // Không thực thi module, không đọc/ghi dữ liệu người dùng, không prefetch bản cũ.
   const critical=[
     'app-runtime-v1.js?v=20261127.2',
-    'patch-runtime-loader-v1.js?v=20261127.2'
+    'patch-runtime-loader-v1.js?v=20261203.116'
   ];
 
   function hint(href){
