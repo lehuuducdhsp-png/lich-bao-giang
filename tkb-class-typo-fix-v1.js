@@ -33,15 +33,42 @@
     return null;
   }
 
-  function normalizeEntry(entry){
+  // 9 verified cells in the historical Phu Hau campus timetable (2026).
+  // A bare "12" elsewhere remains a warning, not an inferred class.
+  const phuHauClass12Cells=new Map([
+    ['07T9','AF82'],['14T9','AF76'],['21T9','AF86'],['28T9','AF86'],
+    ['05T10','AF86'],['12T10','AF86'],['19T10','AF86'],['26T10','AF86'],['09T11','AF86']
+  ]);
+  const fold=v=>txt(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[Đđ]/g,'D').toUpperCase();
+  const week=v=>txt(v).toUpperCase().replace(/^0?(\d{1,2})T(\d{1,2})$/,(_,d,m)=>String(Number(d)).padStart(2,'0')+'T'+Number(m));
+  function verifiedPhuHauClass12(entry,ws){
+    if(txt(entry?.classRaw||entry?.className)!=='12')return false;
+    const expected=phuHauClass12Cells.get(week(ws?.name||ws));
+    if(!expected||fold(entry?.schoolName||entry?.school)!=='PHU BINH')return false;
+    const loc=fold(entry?.locationKey),site=fold(entry?.siteRaw||entry?.siteDisplay||entry?.siteName);
+    if(loc!=='PHU BINH|CO SO 1|PHU HAU CU'&&!/^CO SO 1\s*[-–:]\s*PHU HAU CU$/.test(site))return false;
+    const m=expected.match(/^([A-Z]+)(\d+)$/),address=txt(entry?.address);
+    if(address!==m[1]+(Number(m[2])+1)||Number(entry?.classRow)!==Number(m[2]))return false;
+    // The source cell must still contain the exact typo. Never mutate the workbook.
+    if(typeof ws?.getCell==='function'){
+      const raw=ws.getCell(expected)?.value;
+      if(txt(raw?.text??raw?.result??raw)!=='12')return false;
+    }
+    return true;
+  }
+
+  function normalizeEntry(entry,ws){
     if(!entry||typeof entry!=='object')return entry;
-    const fix=normalizeLeadingSlashClass(entry.classRaw||entry.className||'');
+    const verified=verifiedPhuHauClass12(entry,ws);
+    const fix=verified?{source:'12',value:'1/2',changed:true}:normalizeLeadingSlashClass(entry.classRaw||entry.className||'');
     if(!fix.changed)return entry;
     return{
       ...entry,
       classSourceRaw:entry.classSourceRaw||fix.source,
       classRaw:fix.value,
       className:fix.value,
+      classDisplay:fix.value,
+      ...(verified?{classIdentityRepair:'phu-hau-2026-class12',classIdentityRepairWeek:week(ws?.name||ws)}:{}),
       classType:'single',
       classCount:1,
       classTypoNormalized:true
@@ -56,9 +83,9 @@
     return `Lớp/nhóm lớp tại ô ${entry.address} có định dạng nghi ngờ: ${issue.source}. Có thể bạn muốn ghi ${issue.suggestion}; hệ thống chưa tự sửa.`;
   }
 
-  function normalizeAnalysis(result){
+  function normalizeAnalysis(result,ws){
     if(!result||typeof result!=='object')return result;
-    const entries=Array.isArray(result.entries)?result.entries.map(normalizeEntry):result.entries;
+    const entries=Array.isArray(result.entries)?result.entries.map(e=>normalizeEntry(e,ws)):result.entries;
     if(!Array.isArray(entries))return result;
     let warnings=Array.isArray(result.warnings)?[...result.warnings]:[];
 
@@ -91,10 +118,10 @@
     // scanAssignments là đường chung cho tuần hiện tại lẫn các workbook lịch sử.
     // Vì vậy /31 ở tuần trước cũng trở thành 3/1 trước khi bộ GA V7 đối chiếu lịch sử lớp.
     api.scanAssignments=function(ws,onlyCode=''){
-      return(originalScan(ws,onlyCode)||[]).map(normalizeEntry);
+      return(originalScan(ws,onlyCode)||[]).map(e=>normalizeEntry(e,ws));
     };
     if(originalAnalyze){
-      api.analyze=function(ws,code,name){return normalizeAnalysis(originalAnalyze(ws,code,name))};
+      api.analyze=function(ws,code,name){return normalizeAnalysis(originalAnalyze(ws,code,name),ws)};
       if(root)root.analyzeNow=api.analyze;
     }
 
@@ -117,5 +144,5 @@
     return false;
   }
 
-  return{version:VERSION,normalizeLeadingSlashClass,suggestLikelyClass,normalizeEntry,normalizeAnalysis,patchApi,installWhenReady};
+  return{version:VERSION,normalizeLeadingSlashClass,suggestLikelyClass,verifiedPhuHauClass12,normalizeEntry,normalizeAnalysis,patchApi,installWhenReady};
 });
