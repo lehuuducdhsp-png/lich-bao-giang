@@ -99,4 +99,5 @@ const manualPlan=Per.planApplications(
 assert.equal(manualPlan.apply.length,0);
 assert.equal(manualPlan.conflicts.length,1);
 
+require('./phu-hau-class12-history-116.test.cjs');
 console.log('OK canonical storage separation: stale 2/10=GA4 and 3/9=GA2 never contaminate history; both repair to GA1 with backup');
