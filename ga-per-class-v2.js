@@ -110,7 +110,7 @@
     const day=Number(entry?.day),session=txt(entry?.session),loc=locOf(entry);
     const classKey=txt(ev?.classId)||entryClassKey(entry,normalizer)||normalizeClassValue(ev?.classDisplay,normalizer);
     if(!Number.isFinite(day)||!session||!loc.key||!classKey)return null;
-    return{key:classGaKey(day,session,loc.key,classKey),defaultKey:gaKey(day,session,loc.key),legacyKey:gaKey(day,session,loc.legacySchool),day,session,locationKey:loc.key,school:loc.schoolName,siteDisplay:loc.siteDisplay,classKey,classLabel:txt(ev?.classDisplay||entryBaseClass(entry))};
+    return{key:classGaKey(day,session,loc.key,classKey),defaultKey:gaKey(day,session,loc.key),legacyKey:gaKey(day,session,loc.legacySchool),day,session,locationKey:loc.key,school:loc.schoolName,siteDisplay:loc.siteDisplay,aliases:loc.aliases,classKey,classLabel:txt(ev?.classDisplay||entryBaseClass(entry))};
   }
   function resolveTarget(ev,entries=[],normalizer){
     const addresses=new Set((ev?.addresses||[]).map(txt).filter(Boolean));if(!addresses.size)return{ok:false,reason:'missing-address'};
@@ -133,6 +133,43 @@
       return verified&&old!==null&&old===current&&expected!==null&&expected===ga;
     });
   }
+  // Exact proof from the 13 verified Phu Hau weeks; no global inference from a bare number.
+  function markVerifiedPhuHauIdentityRepair(history){
+    const expected=[['07T9','kns',1],['14T9','kns',2],['21T9','kns',4],['28T9','stem',3],
+      ['05T10','kns',5],['12T10','kns',7],['19T10','stem',6],['26T10','kns',8],
+      ['02T11','kns',9],['09T11','kns',10],['16T11','kns',11],['23T11','stem',13],['30T11','kns',12]];
+    const week=v=>txt(v).toUpperCase().replace(/^0?(\d{1,2})T(\d{1,2})$/,(_,d,m)=>String(Number(d)).padStart(2,'0')+'T'+Number(m));
+    const loc='PHU BINH|CO SO 1|PHU HAU CU';
+    const rows=(history?.events||[]).filter(e=>fold(e.locationKey)===loc&&Number(e.grade)===1&&e.members?.includes('1/2')&&String(e.dateKey||'').startsWith('2026-'));
+    const wanted=new Set(expected.map(x=>x[0]));
+    const relevant=rows.filter(e=>wanted.has(week(e.sheet)));
+    if(relevant.length!==expected.length)return 0;
+    const matched=expected.map(([w,t,ga])=>relevant.find(e=>week(e.sheet)===w&&e.track===t&&e.ga===ga&&e.members.length===1&&!e.historyMismatch));
+    if(matched.some(e=>!e))return 0;
+    const typoWeeks=new Set(expected.slice(0,8).map(x=>x[0]).concat('09T11'));
+    if(matched.some(e=>typoWeeks.has(week(e.sheet))&&!e.atoms?.some(a=>a.classIdentityRepair==='phu-hau-2026-class12'&&a.classIdentityRepairWeek===week(e.sheet))))return 0;
+    const current=matched[matched.length-1];
+    if(!current.atoms?.some(a=>fold(a.code)==='D.PHUONG'&&a.address==='AT83'))return 0;
+    current.__lbgVerifiedPhuHauIdentityRepair=true;
+    current.__lbgStaleRepairReason='verified-phu-hau-class-identity';
+    return 1;
+  }
+  function verifiedPhuHauIdentityItem(group,values,ga){
+    if(ga!==12||!group.items.every(x=>x.ev?.__lbgVerifiedPhuHauIdentityRepair===true))return null;
+    const t=group.target;
+    if(fold(t.locationKey)!=='PHU BINH|CO SO 1|PHU HAU CU'||t.classKey!=='1/2')return null;
+    const exact=normalizedGa(exactRaw(values,t));
+    // Preserve a distinct manually stored class GA under an old campus alias.
+    const aliasKeys=(t.aliases||[]).map(loc=>classGaKey(t.day,t.session,loc,t.classKey));
+    const aliasValues=aliasKeys.map(k=>normalizedGa(rawValue(values,k))).filter(n=>n!==null);
+    if(aliasValues.some(n=>n!==4&&n!==12))return null;
+    if(exact!==null&&exact!==4)return null;
+    const inherited=normalizedGa(inheritedRaw(values,t));
+    if(exact!==4&&!aliasValues.includes(4)&&inherited!==4)return null;
+    if(exact===null&&aliasValues.includes(12))return null;
+    // Write only the canonical per-class key, never overwrite the location-wide GA.
+    return{target:t,ga:12,current:4,items:group.items,replaceExisting:true,reason:'verified-phu-hau-class-identity'};
+  }
   function planApplications(rows,entries=[],values={},normalizer){
     const groups=new Map(),skipped=[];
     (Array.isArray(rows)?rows:[]).forEach((ev,index)=>{
@@ -147,6 +184,8 @@
       const suggestions=[...new Set(group.items.map(x=>x.ga))];
       if(suggestions.length!==1){conflicts.push({target:group.target,items:group.items,reason:'different-suggestions'});continue}
       const ga=suggestions[0],exact=exactRaw(values,group.target);
+      const identityRepair=verifiedPhuHauIdentityItem(group,values,ga);
+      if(identityRepair){apply.push(identityRepair);continue}
       if(exact!==undefined){
         const current=normalizedGa(exact);
         if(current===ga)same.push({target:group.target,ga,items:group.items,source:'class'});
@@ -171,9 +210,9 @@
     return{values:out,applied,protectedCount,replacedCount};
   }
   function verifiedStaleOnlyPlan(rows,entries=[],values={},normalizer){
-    const verified=(Array.isArray(rows)?rows:[]).filter(ev=>ev?.__lbgStaleRoleTrackVerified===true);
+    const verified=(Array.isArray(rows)?rows:[]).filter(ev=>ev?.__lbgStaleRoleTrackVerified===true||ev?.__lbgVerifiedPhuHauIdentityRepair===true);
     const plan=planApplications(verified,entries,values,normalizer);
-    return{...plan,apply:(plan.apply||[]).filter(item=>item?.replaceExisting===true&&item?.reason==='stale-role-track-mix')};
+    return{...plan,apply:(plan.apply||[]).filter(item=>item?.replaceExisting===true&&['stale-role-track-mix','verified-phu-hau-class-identity'].includes(item?.reason))};
   }
   function quangTrungAnchorAdvance(ev){
     if(ev?.track!=='kns'||normalizedGa(ev?.ga)!==4)return false;
@@ -216,7 +255,7 @@
   }
 
   if(typeof module==='object'&&module.exports){
-    return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,planApplications,applyPlan,verifiedStaleOnlyPlan,quangTrungAnchorAdvance,verifiedQuangTrungCommonRepairPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources};
+    return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,markVerifiedPhuHauIdentityRepair,planApplications,applyPlan,verifiedStaleOnlyPlan,quangTrungAnchorAdvance,verifiedQuangTrungCommonRepairPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources};
   }
 
   const q=id=>root.document?.getElementById(id),cross=()=>root.LBGGaSuggestionCrossVersionV1||null,v7=()=>root.LBGGaSuggestionV7||null,parser=()=>root.LBGTkbParserV2||null,engine=()=>root.LBGReportEngineV4||null;
@@ -236,7 +275,8 @@
   function backupBeforeRepair(a,values,plan){
     const snapshot=buildRepairBackup(values,plan);if(!snapshot)return false;
     try{
-      const key=repairBackupKey(activeVersion(),a?.sheet,a?.code||a?.teacherName);
+      const suffix=plan.apply?.some(x=>x.reason==='verified-phu-hau-class-identity')?':phu-hau-identity-116':'';
+      const key=repairBackupKey(activeVersion(),a?.sheet,a?.code||a?.teacherName)+suffix;
       if(!root.localStorage.getItem(key))root.localStorage.setItem(key,JSON.stringify(snapshot));
       return true;
     }catch{return false}
@@ -372,15 +412,23 @@
     const list=versionList(),active=activeVersion(),out=[];
     for(const item of list){
       if(item?.id===active&&book){out.push({id:item.id,created:item.created,book,active:true});continue}
-      if(!item?.buffer||!root.ExcelJS?.Workbook)continue;
-      const key=`${txt(item.id)}|${txt(item.created)}|${txt(item.size)}`;let parsed=cache.get(key);if(!parsed){parsed=new root.ExcelJS.Workbook();await parsed.xlsx.load(item.buffer.slice(0));cache.set(key,parsed)}out.push({id:item.id,created:item.created,book:parsed,active:false});
+      if(!root.ExcelJS?.Workbook)throw new Error('Bộ đọc lịch sử TKB chưa sẵn sàng.');
+      const key=`${txt(item.id)}|${txt(item.created)}|${txt(item.size)}`;let parsed=cache.get(key);
+      if(!parsed){
+        const record=item?.buffer?item:await root.LBGGetVersionRecord?.(item.id);
+        if(!record?.buffer)throw new Error('Thiếu dữ liệu phiên bản TKB cũ: '+txt(item.name||item.id)+'. Chưa tính GA để tránh thiếu lịch sử.');
+        parsed=new root.ExcelJS.Workbook();await parsed.xlsx.load(record.buffer.slice(0));cache.set(key,parsed);
+      }
+      out.push({id:item.id,created:item.created,book:parsed,active:false});
     }
     if(book&&!out.some(x=>x.book===book))out.push({id:active,created:new Date().toISOString(),book,active:true});return out;
   }
   function rowsFor(history,a){const unique=new Map();for(const entry of a?.entries||[]){const ev=history?.byAddress?.get?.(`${a.sheet}!${entry.address}`);if(ev&&!unique.has(ev.id))unique.set(ev.id,ev)}return[...unique.values()].sort((x,y)=>x.date-y.date||dayRank(x.session)-dayRank(y.session)||x.period-y.period)}
   async function analyzeReport(a){
     const book=bookNow(),c=cross(),base=v7(),p=parser();if(!book||!a?.sheet||!a?.entries?.length)throw new Error('Báo giảng chưa có dữ liệu để phân tích GA.');if(!c?.buildHistoryAcrossSources||!base||!p)throw new Error('Bộ phân tích GA chưa sẵn sàng.');
+    const version=activeVersion();
     const sources=await loadSources(book);
+    if(version!==activeVersion()||book!==bookNow())throw new Error('Đã đổi phiên bản TKB trong lúc dò GA; vui lòng phân tích lại.');
     const common={parser:p,roleResolver,startDateFor,weekLike:weekLikeFor};
 
     // NGUYÊN TẮC: history là dữ liệu tính toán thuần từ TKB/role/tuần.
@@ -391,6 +439,7 @@
     // Storage chỉ được dùng SAU khi canonical history đã tính xong để quyết định:
     // giữ nguyên / self-heal stale đã chứng minh / báo xung đột.
     markVerifiedStaleClassOverrides(history,history,a);
+    markVerifiedPhuHauIdentityRepair(history);
     return{history,canonicalHistory:history,rows:rowsFor(history,a)};
   }
   async function repairVerifiedStaleOnly(a){
@@ -399,7 +448,10 @@
     const quangTrungPlan=verifiedQuangTrungCommonRepairPlan(analyzed.rows,a?.entries||[],values,norm);
     const plan={apply:[...(classPlan.apply||[]),...(quangTrungPlan.apply||[])],same:[...(classPlan.same||[])],conflicts:[...(classPlan.conflicts||[])],skipped:[...(classPlan.skipped||[])]};
     const write=applyPlan(plan,values);
-    if(write.applied){backupBeforeRepair(a,values,plan);persistStoredValues(a,write.values);}
+    if(write.applied){
+      if(!backupBeforeRepair(a,values,plan))throw new Error('Không sao lưu được GA trước khi sửa. Giữ nguyên dữ liệu.');
+      if(!persistStoredValues(a,write.values))throw new Error('Không lưu được GA đã sửa.');
+    }
     return{...analyzed,plan,values:write.values,applied:write.applied,replacedCount:write.replacedCount||0,protectedCount:write.protectedCount||0};
   }
   function reportIdentity(a){return `${activeVersion()}|${txt(a?.sheet)}|${txt(a?.code||a?.teacherName).toUpperCase()}`}
@@ -410,6 +462,7 @@
     selfHealPending.add(key);
     setTimeout(async()=>{
       try{
+        if(reportIdentity(a)!==key)return;
         const out=await repairVerifiedStaleOnly(a);
         if(!out.applied)return;
         decorateReport(a,out.values);
@@ -427,7 +480,8 @@
   function basisText(ev){return v7()?.basisText?.(ev)||'Dò theo lịch sử các phiên bản TKB đã lưu.'}
   function planFor(rows,a){return planApplications(rows,a?.entries||[],loadStoredValues(a),normalizer())}
   function applyRows(rows,a){
-    const plan=planFor(rows,a),write=applyPlan(plan,loadStoredValues(a));if(write.applied)persistStoredValues(a,write.values);if(write.applied)refreshCurrentReport(a,write.values);
+    const plan=planFor(rows,a),stored=loadStoredValues(a),write=applyPlan(plan,stored);
+    if(write.applied){if(plan.apply.some(x=>x.replaceExisting)&&!backupBeforeRepair(a,stored,plan))throw new Error('Không sao lưu được GA trước khi sửa.');if(!persistStoredValues(a,write.values))throw new Error('Không lưu được GA.');refreshCurrentReport(a,write.values)}
     return{...plan,applied:write.applied,replacedCount:write.replacedCount||0,protectedCount:write.protectedCount,blocked:(plan.conflicts?.length||0)+(plan.skipped?.length||0)+write.protectedCount};
   }
   function stateFor(ev,a){const plan=planFor([ev],a);if(plan.same.length)return{kind:'same',label:`✓ Đã có GA ${plan.same[0].ga}`,disabled:true};if(plan.conflicts.length)return{kind:'conflict',label:'⚠ Có GA lớp khác',disabled:true};if(plan.skipped.length)return{kind:'skip',label:'Không thể áp dụng',disabled:true};if(plan.apply.length){const x=plan.apply[0];return{kind:'apply',label:x.replaceExisting?`↻ Sửa GA ${x.current} → ${x.ga}`:`↘ Áp dụng GA ${x.ga}`,disabled:false}}return{kind:'skip',label:'Không thể áp dụng',disabled:true}}
@@ -447,8 +501,8 @@
   async function applyReport(a){
     const{history,rows}=await analyzeReport(a),stored=loadStoredValues(a),plan=planApplications(rows,a?.entries||[],stored,normalizer()),write=applyPlan(plan,stored);
     if(write.applied){
-      if(write.replacedCount)backupBeforeRepair(a,stored,plan);
-      persistStoredValues(a,write.values);
+      if(plan.apply.some(x=>x.replaceExisting)&&!backupBeforeRepair(a,stored,plan))throw new Error('Không sao lưu được GA trước khi sửa.');
+      if(!persistStoredValues(a,write.values))throw new Error('Không lưu được GA.');
     }
     decorateReport(a,write.values);
     return{history,rows,plan,values:a.gaValues,applied:write.applied,replacedCount:write.replacedCount||0,protectedCount:write.protectedCount,same:plan.same.length,conflicts:plan.conflicts.length,skipped:plan.skipped.length};
@@ -468,5 +522,5 @@
     };
     tick();return true;
   }
-  return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,planApplications,applyPlan,verifiedStaleOnlyPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources,decorateReport,analyzeReport,repairVerifiedStaleOnly,applyReport,loadStoredValues,persistStoredValues,backupBeforeRepair,install};
+  return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,markVerifiedPhuHauIdentityRepair,planApplications,applyPlan,verifiedStaleOnlyPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources,decorateReport,analyzeReport,repairVerifiedStaleOnly,applyReport,loadStoredValues,persistStoredValues,backupBeforeRepair,install};
 });

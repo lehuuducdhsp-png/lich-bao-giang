@@ -17,7 +17,7 @@
   };
 
   const CORE_PATCHES=[
-    ['tkb-class-typo-fix-v1.js?v=20260913.2','lbgTkbClassTypoFixV1Script'],
+    ['tkb-class-typo-fix-v1.js?v=20260913.2-116','lbgTkbClassTypoFixV1Script'],
     ['class-typo-report-path-safe-v1.js?v=20260916.1','lbgClassTypoReportPathSafeV1Script'],
     ['tkb-roster-group-period-safe-v1.js?v=20261124.1','lbgTkbRosterGroupPeriodSafeV1Script'],
     ['tkb-phu-tan-extra-period-v1.js?v=20261017.3','lbgTkbPhuTanExtraPeriodV1Script'],
@@ -32,7 +32,7 @@
 
   const RUNTIME_PATCHES=[
     ['ga-suggestion-multi-apply-v1.js?v=20260920.3','lbgGaSuggestionMultiApplyV1Script'],
-    ['ga-per-class-v2.js?v=20261113.3','lbgGaPerClassV2Script'],
+    ['ga-per-class-v2.js?v=20261113.3-116','lbgGaPerClassV2Script'],
     ['ga-multi-selection-bridge-v1.js?v=20260914.2','lbgGaMultiSelectionBridgeV1Script'],
     ['sheets-ga-save-safe-v1.js?v=20260913.1','lbgSheetsGaSaveSafeV1Script'],
     ['report-branding-v1.js?v=20260925.2','lbgReportBrandingV1Script'],
