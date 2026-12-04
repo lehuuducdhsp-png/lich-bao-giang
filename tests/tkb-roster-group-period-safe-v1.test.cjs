@@ -262,3 +262,46 @@ assert.equal(R.explicitGroupAnchorAt(groupWs,67,11,groupParser,'TRẦN QUỐC TO
  assert.equal(R.specialScheduleHintAt(emptySpecialWs,110,12,unrelated),null,'không áp dụng quy tắc ba trường cho nơi khác');
 
 console.log('OK roster group period: roster-style classes and wrapped merged-group participants resolve to actual Tiết 4');
+
+ // TEST #118: exact two screenshot rosters. Header above campus merge must
+ // still apply to both rows of classes and paired P, never adjacent cells.
+ const roster118=[
+   {h:200,c:38,day:5,classes:[['1/5','1/6','1/7'],['2/5','2/6','2/7','2/8']],codes:[['THẢO2','LINH2','HIẾU'],['MỘNG','HẰNG','K.THI','KHÁNH']]},
+   {h:210,c:52,day:6,classes:[['4/5','4/6','4/7'],['3/5','3/6','3/7','3/8']],codes:[['MYANH','LINH2','HIẾU'],['THẢO2','MỘNG','ĐỖ MY','KHÁNH']]}
+ ];
+ const cells118=new Map(),merges118=[],loc118={schoolName:'THUẬN AN',school:'THUẬN AN',siteRaw:'PHÂN HIỆU - THUẬN AN 2 CŨ',siteDisplay:'Phân hiệu: Thuận An 2 cũ',locationKey:'THUAN AN|PHAN HIEU|THUAN AN 2 CU'};
+ const colName=n=>{let s='';for(;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
+ for(const g of roster118){
+   merges118.push(colName(g.c)+g.h+':'+colName(g.c+4)+g.h,'C'+(g.h+1)+':C'+(g.h+6));
+   cells118.set(g.h+','+g.c,'HỌC TIẾT4 CHIỀU THỨ '+g.day+' - MỖI GV/LỚP (7GV)');
+   cells118.set((g.h+1)+',3',loc118.siteRaw);
+   for(let i=0;i<2;i++)for(let j=0;j<g.classes[i].length;j++){
+     const cr=g.h+1+i*3,cc=g.c+j;
+     cells118.set(cr+','+cc,g.classes[i][j]);
+     cells118.set((cr+1)+','+cc,g.codes[i][j]);
+     cells118.set((cr+2)+','+cc,g.codes[i][j]+'P');
+   }
+ }
+ const ws118={name:'30T11',rowCount:240,model:{merges:merges118},getCell(r,c){return{text:cells118.get(r+','+c)||''}}};
+ const parser118={locationAt(_ws,r){return roster118.some(g=>r>=g.h+1&&r<=g.h+6)?loc118:{...loc118,siteRaw:'TRƯỜNG CHÍNH - THUẬN AN 1 CŨ',siteDisplay:'Thuận An 1 cũ',locationKey:'THUAN AN|THUAN AN 1 CU'}}};
+ let main118=0,p118=0;
+ for(const g of roster118){
+   assert.equal(R.periodHintAt(ws118,g.h+2,g.c,parser118.locationAt,loc118.locationKey),null,'reproduce old boundary miss');
+   for(let i=0;i<2;i++)for(let j=0;j<g.classes[i].length;j++){
+     const cr=g.h+1+i*3,cc=g.c+j;
+     const raw={...loc118,row:cr+1,col:cc,classRow:cr,classRaw:g.classes[i][j],className:g.classes[i][j],classType:'single',code:g.codes[i][j],day:g.day,session:'Chiều',period:j+1,teachingPeriod:j+1};
+     const fixed=R.normalizeEntry(ws118,raw,parser118);
+     assert.equal(fixed.period,4,g.classes[i][j]+' report period');
+     assert.equal(fixed.teachingPeriod,4);assert.equal(fixed.slotPeriod,j+1);
+     assert.equal(fixed.day,g.day);assert.equal(fixed.session,'Chiều');assert.equal(fixed.className,raw.className);assert.equal(fixed.code,raw.code);main118++;
+     const p=R.specialScheduleHintAt(ws118,cr+2,cc,parser118);
+     assert.equal(p?.period,4,g.codes[i][j]+'P');assert.equal(p?.day,g.day);assert.equal(p?.session,'Chiều');assert.equal(p?.location?.locationKey,loc118.locationKey);p118++;
+   }
+   assert.equal(R.thuanAn2SevenClassHintAt(ws118,g.h+2,g.c+4,parser118),null,'empty slot is not a class');
+   assert.equal(R.thuanAn2SevenClassHintAt(ws118,g.h+7,g.c,parser118),null,'outside block');
+   assert.equal(R.thuanAn2SevenClassHintAt(ws118,g.h+2,g.c-1,parser118),null,'outside header merge');
+ }
+ assert.equal(main118,14);assert.equal(p118,14);
+ const unrelated118={locationAt:()=>({...loc118,schoolName:'TRẦN QUỐC TOẢN',siteRaw:'PHÂN HIỆU KHÁC',siteDisplay:'',locationKey:'TQT|A'})};
+ assert.equal(R.thuanAn2SevenClassHintAt(ws118,202,38,unrelated118),null,'do not borrow header for another school');
+ console.log('PASS #118: 14 main + 14 P at actual Thursday/Friday afternoon period 4, original slots preserved, campus boundary guarded');
