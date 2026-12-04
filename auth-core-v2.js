@@ -20,7 +20,7 @@
   function style(){
     if(q('lbgAuthCoreStyle'))return;
     const s=document.createElement('style');s.id='lbgAuthCoreStyle';s.textContent=`
-      body.lbg-auth-locked{overflow:hidden}.lbg-auth-gate,.lbg-password-gate{position:fixed;inset:0;z-index:99999;background:linear-gradient(135deg,#082f49,#0f766e 65%,#16a34a);display:grid;place-items:center;padding:18px}.lbg-login-box{width:min(440px,100%);background:#fff;border-radius:24px;padding:26px;box-shadow:0 24px 80px #001a}.lbg-login-box h2{margin:0 0 6px;color:#082f49}.lbg-login-box p{margin:0 0 18px;color:#64748b}.lbg-login-box label{display:grid;gap:6px;margin:12px 0;font-size:13px;font-weight:750}.lbg-login-box input{padding:11px 12px;border:1px solid #dbe6eb;border-radius:11px;font:inherit}.lbg-auth-actions{display:flex;gap:9px;margin-top:16px;flex-wrap:wrap}.lbg-auth-msg{min-height:22px;margin-top:10px;font-size:12px;color:#b91c1c}.lbg-auth-msg.ok{color:#166534}.lbg-pass-help{font-size:11px;color:#64748b;margin-top:-6px}.lbg-userbar{position:sticky;top:73px;z-index:9;max-width:1450px;margin:auto;padding:8px 24px;display:flex;gap:8px;justify-content:flex-end;align-items:center}.lbg-userchip{background:#fff;border:1px solid #dbe6eb;border-radius:999px;padding:7px 11px;font-size:12px;box-shadow:0 8px 24px #082f4912}.lbg-role-hidden{display:none!important}@media(max-width:760px){.lbg-userbar{top:65px;padding:7px 13px;flex-wrap:wrap}}
+      body.lbg-auth-locked{overflow:hidden}body.lbg-maintenance-locked>:not(#lbgMaintenanceGate):not(script):not(style){visibility:hidden!important;pointer-events:none!important}.lbg-auth-gate,.lbg-password-gate{position:fixed;inset:0;z-index:99999;background:linear-gradient(135deg,#082f49,#0f766e 65%,#16a34a);display:grid;place-items:center;padding:18px}.lbg-login-box{width:min(440px,100%);background:#fff;border-radius:24px;padding:26px;box-shadow:0 24px 80px #001a}.lbg-login-box h2{margin:0 0 6px;color:#082f49}.lbg-login-box p{margin:0 0 18px;color:#64748b}.lbg-login-box label{display:grid;gap:6px;margin:12px 0;font-size:13px;font-weight:750}.lbg-login-box input{padding:11px 12px;border:1px solid #dbe6eb;border-radius:11px;font:inherit}.lbg-auth-actions{display:flex;gap:9px;margin-top:16px;flex-wrap:wrap}.lbg-auth-msg{min-height:22px;margin-top:10px;font-size:12px;color:#b91c1c}.lbg-auth-msg.ok{color:#166534}.lbg-pass-help{font-size:11px;color:#64748b;margin-top:-6px}.lbg-userbar{position:sticky;top:73px;z-index:9;max-width:1450px;margin:auto;padding:8px 24px;display:flex;gap:8px;justify-content:flex-end;align-items:center}.lbg-userchip{background:#fff;border:1px solid #dbe6eb;border-radius:999px;padding:7px 11px;font-size:12px;box-shadow:0 8px 24px #082f4912}.lbg-role-hidden{display:none!important}@media(max-width:760px){.lbg-userbar{top:65px;padding:7px 13px;flex-wrap:wrap}}
     `;document.head.appendChild(s)
   }
   function emailOf(username){return`${txt(username).toLowerCase()}@${cfg.usernameDomain||'users.lichbaogiang.internal'}`}
@@ -41,9 +41,20 @@
   // TEST #115: server-verified state, no local-storage override.
   function maintenanceDecision(data,error){if(error||!data||typeof data.enabled!=="boolean"||typeof data.is_owner!=="boolean")return "unknown";return data.enabled&&!data.is_owner?"blocked":"allowed"}
   let maintenanceStatus=null, maintenanceBusy=false, maintenanceBlocked=false, maintenanceTimer=null, maintenanceGeneration=0;
+  let authFlight=null,pendingAuth=null,requestedUser='',flightGeneration=-1;
+  const inertBefore=new Map();
+  async function boundedRequest(build){
+    const controller=new AbortController();
+    let timer;
+    try{
+      const query=build();
+      const request=typeof query?.abortSignal==='function'?query.abortSignal(controller.signal):query;
+      return await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Kết nối máy chủ quá thời gian. Hãy thử lại.'))},15000)})]);
+    }finally{clearTimeout(timer)}
+  }
   async function readMaintenance(){
     try{
-      const {data,error}=await api.client.rpc('lbg_maintenance_status');
+      const {data,error}=await boundedRequest(()=>api.client.rpc('lbg_maintenance_status'));
       return {data,decision:maintenanceDecision(data,error)};
     }catch(error){return {data:null,decision:'unknown'}}
   }
@@ -57,14 +68,20 @@
       panel.innerHTML='<section style="max-width:460px;width:100%;padding:26px;background:#fff;border-radius:24px;text-align:center;color:#51382b;box-shadow:0 16px 60px #51382b33"><h2 id="lbgMaintenanceTitle"></h2><p id="lbgMaintenanceMessage"></p><button type="button" class="btn outline" id="lbgMaintenanceRetry">Kiểm tra lại</button> <button type="button" class="btn outline" id="lbgMaintenanceLogout">Đăng xuất</button></section>';
       document.body.appendChild(panel);
       q('lbgMaintenanceRetry').onclick=()=>refreshMaintenance();
-      q('lbgMaintenanceLogout').onclick=async()=>{try{const {error}=await api.client.auth.signOut();if(error)throw error;location.reload()}catch(error){q('lbgMaintenanceMessage').textContent='Không đăng xuất được. Vui lòng thử lại.'}};
-      // Prevent interaction with content behind the overlay. Reload restores normal DOM.
-      for(const el of document.body.children)if(el!==panel&&el.tagName!=='SCRIPT'&&el.tagName!=='STYLE')el.inert=true;
+      q('lbgMaintenanceLogout').onclick=async()=>{try{const {error}=await api.client.auth.signOut();if(error)throw error;await accept(null)}catch(error){const m=q('lbgMaintenanceMessage');if(m)m.textContent='Không đăng xuất được. Vui lòng thử lại.'}};
+      for(const el of document.body.children)if(el!==panel&&el.tagName!=='SCRIPT'&&el.tagName!=='STYLE'){inertBefore.set(el,el.inert);el.inert=true}
       panel.querySelector('button').focus();
     }
     q('lbgMaintenanceTitle').textContent=decision==='blocked'?'WEBSITE ĐANG BẢO TRÌ':'CHƯA XÁC MINH ĐƯỢC TRẠNG THÁI HỆ THỐNG';
     q('lbgMaintenanceMessage').textContent=decision==='blocked'?'Hệ thống Lịch báo giảng đang được cập nhật. Quý thầy cô vui lòng truy cập lại sau. Xin cảm ơn!':'Vui lòng kiểm tra kết nối mạng và thử lại. Dữ liệu đã lưu không bị xóa.';
-    document.body.classList.add('lbg-auth-locked');
+    document.body.classList.add('lbg-auth-locked','lbg-maintenance-locked');
+  }
+  function clearMaintenanceOverlay(){
+    q('lbgMaintenanceGate')?.remove();
+    for(const [el,old] of inertBefore)el.inert=old;
+    inertBefore.clear();maintenanceBlocked=false;
+    document.body.classList.remove('lbg-maintenance-locked');
+    if(!q('lbgAuthGate')&&!q('lbgPasswordGate'))document.body.classList.remove('lbg-auth-locked');
   }
   function updateMaintenanceButton(){
     const b=q('lbgMaintenanceToggle');if(!b)return;
@@ -74,16 +91,8 @@
     b.setAttribute('aria-pressed',String(maintenanceStatus?.enabled===true));
   }
   async function refreshMaintenance(){
-    if(!api.client||!api.session||maintenanceBusy)return;
-    const generation=maintenanceGeneration;
-    maintenanceBusy=true;updateMaintenanceButton();
-    try{
-      const result=await readMaintenance();
-      if(generation!==maintenanceGeneration)return;
-      if(result.decision!=='allowed'){maintenanceOverlay(result.decision);return}
-      maintenanceStatus=result.data;
-      if(maintenanceBlocked){location.reload();return}
-    }finally{maintenanceBusy=false;updateMaintenanceButton()}
+    if(!api.client||!api.session||maintenanceBusy||authFlight||document.hidden)return;
+    return accept(api.session);
   }
   function startMaintenancePolling(){
     if(maintenanceTimer)return;
@@ -92,13 +101,13 @@
     window.addEventListener('online',refreshMaintenance);
   }
   async function toggleMaintenance(){
-    if(maintenanceBusy||maintenanceBlocked||maintenanceStatus?.is_owner!==true||!api.session)return;
+    if(maintenanceBusy||authFlight||maintenanceBlocked||maintenanceStatus?.is_owner!==true||!api.session)return;
     const next=!maintenanceStatus.enabled;
     if(!window.confirm(next?'Bật bảo trì? Tất cả tài khoản khác sẽ bị chặn truy cập.':'Tắt bảo trì và mở lại website cho các tài khoản khác?'))return;
     const generation=maintenanceGeneration;
     maintenanceBusy=true;updateMaintenanceButton();
     try{
-      const {error}=await api.client.rpc('lbg_set_maintenance',{p_enabled:next});
+      const {error}=await boundedRequest(()=>api.client.rpc('lbg_set_maintenance',{p_enabled:next}));
       if(error)throw error;
       const result=await readMaintenance();
       if(generation!==maintenanceGeneration)return;
@@ -128,38 +137,63 @@
     }catch(error){msg.textContent=translateAuthError(error)}finally{b.disabled=false;b.textContent=old}
   }
   async function profileFor(session){
-    const{data,error}=await api.client.from('profiles').select('*').eq('id',session.user.id).single();if(error)throw error;
+    const{data,error}=await boundedRequest(()=>api.client.from('profiles').select('*').eq('id',session.user.id).single());if(error)throw error;
     if(!data.is_active)throw new Error('Tài khoản đã bị khóa.');if(data.expires_at&&new Date(data.expires_at)<=new Date())throw new Error('Tài khoản đã hết hạn.');return data
   }
   function notifyReady(){
     if(api.readyNotified||!api.profile||api.profile.must_change_password)return;
     api.readyNotified=true;api.readyHandlers.forEach(fn=>{try{fn(api)}catch(e){console.error(e)}})
   }
-  async function accept(session){
-    const generation=++maintenanceGeneration;
+  function accept(session){
+    const id=session?.user?.id||'';
+    if(id!==requestedUser){requestedUser=id;maintenanceGeneration++}
+    if(authFlight&&flightGeneration===maintenanceGeneration){
+      // INITIAL_SESSION / SIGNED_IN / TOKEN_REFRESHED may repeat on mobile.
+      // The running check belongs to the same user; keep the latest token.
+      api.session=session;return authFlight;
+    }
+    pendingAuth={session,generation:maintenanceGeneration};
+    if(!authFlight){
+      authFlight=Promise.resolve().then(async()=>{
+        while(pendingAuth){
+          const job=pendingAuth;pendingAuth=null;flightGeneration=job.generation;
+          await acceptSession(job.session,job.generation);
+        }
+      }).finally(()=>{authFlight=null;flightGeneration=-1;updateMaintenanceButton()});
+    }
+    return authFlight;
+  }
+  async function acceptSession(session,generation){
+    if(generation!==maintenanceGeneration)return;
+    const previousId=api.profile?.id||api.session?.user?.id||'';
+    const wasReady=api.readyNotified;
     api.session=session;
-    if(!session){
-      if(maintenanceBlocked){location.reload();return}
-      maintenanceStatus=null;updateMaintenanceButton();
-      api.profile=null;api.readyNotified=false;gate();api.logoutHandlers.forEach(fn=>{try{fn(api)}catch(e){console.error(e)}});return
+    if(!session||previousId&&previousId!==session.user.id){
+      clearMaintenanceOverlay();
+      maintenanceStatus=null;api.profile=null;api.readyNotified=false;updateMaintenanceButton();gate();
+      // Never keep an already initialized application across different identities.
+      if(wasReady){api.logoutHandlers.forEach(fn=>{try{fn(api)}catch(e){console.error(e)}});return}
+      if(!session)return;
     }
     try{
       startMaintenancePolling();
       const maintenance=await readMaintenance();
       if(generation!==maintenanceGeneration)return;
       if(maintenance.decision!=='allowed'){maintenanceOverlay(maintenance.decision);return}
-      if(maintenanceBlocked){location.reload();return}
       maintenanceStatus=maintenance.data;
+      if(api.readyNotified&&!maintenanceBlocked&&api.profile?.id===session.user.id){updateMaintenanceButton();return}
       const profile=await profileFor(session);
       if(generation!==maintenanceGeneration)return;
-      api.profile=profile;await api.client.rpc('mark_login');
-      if(generation!==maintenanceGeneration)return;
-      closeGate();userbar();roleVisibility();
+      api.profile=profile;
+      clearMaintenanceOverlay();closeGate();userbar();roleVisibility();
       if(api.profile.must_change_password){passwordGate(true);return}
-      q('lbgPasswordGate')?.remove();document.body.classList.remove('lbg-auth-locked');notifyReady()
+      q('lbgPasswordGate')?.remove();document.body.classList.remove('lbg-auth-locked');notifyReady();
+      // Login audit is best effort; transient failure must never reset the page.
+      if(!wasReady)boundedRequest(()=>api.client.rpc('mark_login')).catch(error=>console.warn('Login audit:',error?.message));
     }catch(error){
       if(generation!==maintenanceGeneration)return;
-      await api.client.auth.signOut();api.session=null;api.profile=null;api.readyNotified=false;gate();const m=q('lbgLoginMsg');if(m)m.textContent=translateAuthError(error)
+      maintenanceOverlay('unknown');
+      const m=q('lbgMaintenanceMessage');if(m)m.textContent='Chưa xác minh được tài khoản: '+translateAuthError(error)+'. Hãy bấm Kiểm tra lại; không cần đăng xuất.';
     }
   }
   function userbar(){
@@ -224,12 +258,13 @@
     try{
       await load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','lbgSupabaseJs');
       api.client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-      const{data}=await api.client.auth.getSession();if(data.session)await accept(data.session);
       api.client.auth.onAuthStateChange((_event,next)=>{
         if(api.passwordChangeInProgress)return;
+        if(_event==='TOKEN_REFRESHED'&&next?.user?.id===api.session?.user?.id&&api.readyNotified){api.session=next;return}
         if(next?.access_token===api.session?.access_token&&next?.user?.id===api.session?.user?.id)return;
         setTimeout(()=>accept(next),0)
-      })
+      });
+      const{data,error}=await api.client.auth.getSession();if(error)throw error;if(data.session)await accept(data.session);
     }catch(error){const m=q('lbgLoginMsg');if(m)m.textContent='Không kết nối được hệ thống đăng nhập: '+translateAuthError(error)}
   }
   init();
