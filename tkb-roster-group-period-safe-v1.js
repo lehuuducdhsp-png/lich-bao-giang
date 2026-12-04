@@ -326,12 +326,50 @@
     if(fold(cellText(ws.getCell(41,2)))!=='VY DA')return null;
     return txt(cellText(ws.getCell(4,23)))==='4'?23:null;
   }
+  // A Thuận An 2 roster header may be immediately ABOVE the merged campus
+  // label. Verify the two class rows, seven distinct classes and each paired
+  // main/P cell instead of rejecting the header by its own location key.
+  function thuanAn2SevenClassHintAt(ws,row,col,parser=null){
+    const r=Number(row),c=Number(col);
+    if(!ws?.getCell||!parser?.locationAt||!Number.isInteger(r)||!Number.isInteger(c))return null;
+    const campus=loc=>/\bTHUAN AN\s*2\s*CU\b/.test(fold([loc?.siteRaw,loc?.siteDisplay,loc?.siteName,loc?.locationKey].join(' ')));
+    for(const offset of [2,3,5,6]){
+      const h=r-offset;if(h<1)continue;
+      const merge=mergeFor(ws,h,c);
+      if(!merge||merge.r1!==h||merge.r2!==h||merge.c2-merge.c1+1!==5)continue;
+      const sourceText=cellText(ws.getCell(h,merge.c1));
+      if(!/^HOC\s+TIET\s*4\s+CHIEU\s+THU\s*[56]\s*[-–—:]?\s*MOI\s+GV\s*\/\s*LOP\s*\(\s*7\s*GV\s*\)$/.test(fold(sourceText)))continue;
+      const schedule=explicitScheduleFromText(sourceText);
+      const classes=new Set();let target=false,valid=true,location=null;
+      for(const cr of [h+1,h+4]){
+        const loc=parser.locationAt(ws,cr);
+        if(!campus(loc)||!fold(loc.schoolName||loc.school||loc.locationKey).includes('THUAN AN')){valid=false;break}
+        if(location&&txt(location.locationKey)!==txt(loc.locationKey)){valid=false;break}
+        location=loc;
+        for(let cc=merge.c1;cc<=merge.c2;cc++){
+          const cls=txt(cellText(ws.getCell(cr,cc))).replace(/\s/g,'');
+          if(!cls)continue;
+          if(!/^[1-5]\/\d{1,2}$/.test(cls)||classes.has(cls)){valid=false;break}
+          const main=fold(cellText(ws.getCell(cr+1,cc))),p=fold(cellText(ws.getCell(cr+2,cc)));
+          if(!main||p!==main+'P'){valid=false;break}
+          classes.add(cls);
+          if(cc===c&&(r===cr+1||r===cr+2))target=true;
+        }
+        if(!valid)break;
+      }
+      if(valid&&target&&classes.size===7)return{...schedule,row:h,col:c,source:'thuan-an-2-seven-class-roster',location};
+    }
+    return null;
+  }
+
   function specialScheduleHintAt(ws,row,col,parser=null,entryOrLocation=null){
     if(!ws||!Number.isInteger(Number(row))||!Number.isInteger(Number(col)))return null;
     const mergedSite=mergedPhuBinhSiteAt(ws,row,col,parser);
     if(mergedSite)return mergedSite;
     const vyDa=vyDaFridayAt(ws,row,col,parser);
     if(vyDa)return vyDa;
+    const thuanAn2=thuanAn2SevenClassHintAt(ws,row,col,parser);
+    if(thuanAn2)return thuanAn2;
     let loc=entryOrLocation||{};
     if(!loc.siteRaw&&parser?.locationAt){try{loc=parser.locationAt(ws,Number(row))||{}}catch{}}
     const place=fold([loc.schoolName||loc.school,loc.siteRaw,loc.siteDisplay].filter(Boolean).join(' '));
@@ -392,9 +430,9 @@
     const normalized=applyHint(repaired,periodHintAt(ws,repaired?.row,repaired?.col,resolver,repaired?.locationKey));
     const hint=specialScheduleHintAt(ws,normalized?.row,normalized?.col,parser,normalized);
     const timed=applySpecialScheduleHint(normalized,hint);
-    // Chỉ với 2 khối Phú Bình, field period cũng phải phản ánh tiết thực;
+    // Các cụm đã xác minh dùng period là tiết thực, slotPeriod giữ tọa độ nguồn;
     // slotPeriod vẫn bảo toàn tiết/cột nguồn Excel để truy vết.
-    return hint?.source==='phu-binh-merged-site'
+    return ['phu-binh-merged-site','thuan-an-2-seven-class-roster'].includes(hint?.source)
       ?{...timed,...hint.location,period:Number(hint.period)}
       :hint?.source==='vy-da-friday-16t11'
         ?{...timed,period:Number(hint.period)}
@@ -465,7 +503,7 @@
   }
 
   if(typeof module==='object'&&module.exports){
-    return{VERSION,periodHintFromText,explicitGroupPeriod,periodHintAt,explicitScheduleFromText,mergedPhuBinhSiteAt,vyDaFridayAt,vyDaAssistMainColAt,specialScheduleHintAt,applySpecialScheduleHint,directSiteAt,isThuyPhu1ThreeClassHandoff,repairBoundaryLocation,assignmentToken,groupRosterCells,explicitGroupAnchorAt,applyHint,applyGroupContinuation,normalizeEntry,confirmedNov18PhuBinh,confirmedNov18Assist,scanPlusGroupedAssignments};
+    return{VERSION,periodHintFromText,explicitGroupPeriod,periodHintAt,explicitScheduleFromText,thuanAn2SevenClassHintAt,mergedPhuBinhSiteAt,vyDaFridayAt,vyDaAssistMainColAt,specialScheduleHintAt,applySpecialScheduleHint,directSiteAt,isThuyPhu1ThreeClassHandoff,repairBoundaryLocation,assignmentToken,groupRosterCells,explicitGroupAnchorAt,applyHint,applyGroupContinuation,normalizeEntry,confirmedNov18PhuBinh,confirmedNov18Assist,scanPlusGroupedAssignments};
   }
 
   function installOnce(){
