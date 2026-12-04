@@ -41,7 +41,8 @@ assert.ok(files.size<=102,`runtime module budget exceeded: ${files.size}/102`);
 // TEST #116: cho phép thêm tối đa 6 KB (~0,58%) so với trần trước để nối
 // lịch sử đúng lớp, khôi phục có sao lưu và chặn phân tích thiếu TKB.
 // Không nới số mô-đun, interval hay body observer; không coi dung lượng là đo tốc độ thực tế.
-assert.ok(bytes<=1_038_000,`first-party runtime JS budget exceeded: ${bytes}/1038000 bytes`);
+// #117: tối đa thêm 3 KB mã điều phối tuần tự và phục hồi kết nối; không tăng polling/observer.
+assert.ok(bytes<=1_041_000,`first-party runtime JS budget exceeded: ${bytes}/1041000 bytes`);
 assert.ok(intervals<=31,`runtime interval budget exceeded: ${intervals}/31`);
 assert.ok(bodyObservers<=40,`document.body observer budget exceeded: ${bodyObservers}/40`);
 
