@@ -14,7 +14,7 @@
   const fold=v=>txt(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').toUpperCase().replace(/\s+/g,' ');
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]||c));
   const dayRank=s=>txt(s).toLowerCase().startsWith('sáng')?0:1;
-  const cache=new Map();
+  let historyTail=Promise.resolve(),historyFlight=null,historyCache=null;
 
   function normalizedGa(value){
     if(value===null||value===undefined||txt(value)==='')return null;
@@ -408,33 +408,60 @@
     delete clean.manualResolver;
     return c.buildHistoryAcrossSources(base,sources,book,selectedSheet,clean);
   }
-  async function loadSources(book){
-    const list=versionList(),active=activeVersion(),out=[];
+  async function loadSources(book,sheet,c,opts){
+    const active=activeVersion(),list=[...versionList()].sort((a,b)=>(Date.parse(b.created)||0)-(Date.parse(a.created)||0));
+    const own=list.find(x=>x.id===active);
+    let out=[{id:active,created:own?.created||new Date().toISOString(),book,active:true}];
     for(const item of list){
-      if(item?.id===active&&book){out.push({id:item.id,created:item.created,book,active:true});continue}
+      if(item?.id===active)continue;
       if(!root.ExcelJS?.Workbook)throw new Error('Bộ đọc lịch sử TKB chưa sẵn sàng.');
-      const key=`${txt(item.id)}|${txt(item.created)}|${txt(item.size)}`;let parsed=cache.get(key);
-      if(!parsed){
-        const record=item?.buffer?item:await root.LBGGetVersionRecord?.(item.id);
-        if(!record?.buffer)throw new Error('Thiếu dữ liệu phiên bản TKB cũ: '+txt(item.name||item.id)+'. Chưa tính GA để tránh thiếu lịch sử.');
-        parsed=new root.ExcelJS.Workbook();await parsed.xlsx.load(record.buffer.slice(0));cache.set(key,parsed);
-      }
+      const record=item?.buffer?item:await root.LBGGetVersionRecord?.(item.id);
+      if(!record?.buffer)throw new Error('Thiếu dữ liệu phiên bản TKB cũ: '+txt(item.name||item.id)+'. Chưa tính GA để tránh thiếu lịch sử.');
+      const parsed=new root.ExcelJS.Workbook();await parsed.xlsx.load(record.buffer.slice(0));
       out.push({id:item.id,created:item.created,book:parsed,active:false});
+      // Retain only books contributing a selected week. Duplicate old workbooks
+      // are eligible for GC, rather than retained in an unlimited workbook cache.
+      const picked=c.selectWeekSheets?.(out,book,sheet,opts);
+      if(picked&&!picked.usedFallback){const keep=new Set(picked.worksheets);out=out.filter(x=>x.active||x.book.worksheets.some(ws=>keep.has(ws)))}
+      await new Promise(resolve=>setTimeout(resolve,0));
     }
-    if(book&&!out.some(x=>x.book===book))out.push({id:active,created:new Date().toISOString(),book,active:true});return out;
+    return out;
+  }
+  function cloneHistory(history){
+    const map=new Map(history.events.map(e=>[e,{...e,previousEvents:[...(e.previousEvents||[])]}]));
+    return{...history,events:[...map.values()],byAddress:new Map([...history.byAddress].map(([k,e])=>[k,map.get(e)||e]))};
+  }
+  function canonicalFor(book,sheet,c,base,opts,version){
+    const key=JSON.stringify([version,sheet,versionList().map(x=>[x.id,x.created,x.size])]);
+    const valid=x=>x&&x.book===book&&x.key===key&&x.build===base.buildHistory&&x.scan===opts.parser.scanAssignments;
+    if(valid(historyCache)&&Date.now()-historyCache.at<5000)return Promise.resolve(cloneHistory(historyCache.history));
+    if(valid(historyFlight))return historyFlight.promise.then(cloneHistory);
+    historyCache=null;
+    const job={book,key,build:base.buildHistory,scan:opts.parser.scanAssignments};
+    job.promise=historyTail.then(async()=>{
+      if(version!==activeVersion()||book!==bookNow())throw new Error('Đã đổi phiên bản TKB trong lúc dò GA; vui lòng phân tích lại.');
+      const sources=await loadSources(book,sheet,c,opts);
+      if(version!==activeVersion()||book!==bookNow())throw new Error('Đã đổi phiên bản TKB trong lúc dò GA; vui lòng phân tích lại.');
+      const history=buildCanonicalHistoryAcrossSources(c,base,sources,book,sheet,opts);
+      // Cross-version metadata must not keep decompressed worksheets alive.
+      if(history.crossVersion){history.crossVersion={...history.crossVersion};delete history.crossVersion.worksheets}
+      historyCache={...job,history,at:Date.now()};delete historyCache.promise;
+      return history;
+    }).finally(()=>{if(historyFlight===job)historyFlight=null});
+    historyTail=job.promise.then(()=>{},()=>{});historyFlight=job;
+    return job.promise.then(cloneHistory);
   }
   function rowsFor(history,a){const unique=new Map();for(const entry of a?.entries||[]){const ev=history?.byAddress?.get?.(`${a.sheet}!${entry.address}`);if(ev&&!unique.has(ev.id))unique.set(ev.id,ev)}return[...unique.values()].sort((x,y)=>x.date-y.date||dayRank(x.session)-dayRank(y.session)||x.period-y.period)}
   async function analyzeReport(a){
     const book=bookNow(),c=cross(),base=v7(),p=parser();if(!book||!a?.sheet||!a?.entries?.length)throw new Error('Báo giảng chưa có dữ liệu để phân tích GA.');if(!c?.buildHistoryAcrossSources||!base||!p)throw new Error('Bộ phân tích GA chưa sẵn sàng.');
     const version=activeVersion();
-    const sources=await loadSources(book);
-    if(version!==activeVersion()||book!==bookNow())throw new Error('Đã đổi phiên bản TKB trong lúc dò GA; vui lòng phân tích lại.');
     const common={parser:p,roleResolver,startDateFor,weekLike:weekLikeFor};
 
     // NGUYÊN TẮC: history là dữ liệu tính toán thuần từ TKB/role/tuần.
     // Tuyệt đối không đưa GA đang lưu của tuần hiện tại ngược lại làm đầu vào history,
     // tránh vòng lặp tự xác nhận kiểu 2/10=GA4 -> history lại coi GA4 là manual.
-    const history=buildCanonicalHistoryAcrossSources(c,base,sources,book,a.sheet,common);
+    const history=await canonicalFor(book,a.sheet,c,base,common,version);
+    if(version!==activeVersion()||book!==bookNow())throw new Error('Đã đổi phiên bản TKB trong lúc dò GA; vui lòng phân tích lại.');
 
     // Storage chỉ được dùng SAU khi canonical history đã tính xong để quyết định:
     // giữ nguyên / self-heal stale đã chứng minh / báo xung đột.
@@ -458,11 +485,12 @@
   function sameReport(a,b){return Boolean(a&&b&&txt(a?.sheet)===txt(b?.sheet)&&txt(a?.code||a?.teacherName).toUpperCase()===txt(b?.code||b?.teacherName).toUpperCase())}
   function queueVerifiedStaleSelfHeal(a){
     if(!a?.sheet||!Array.isArray(a?.entries)||!a.entries.length)return false;
+    if(root.document?.hidden||!Object.values(loadStoredValues(a)).some(v=>normalizedGa(v)!==null))return false;
     const key=reportIdentity(a);if(!key||selfHealPending.has(key))return false;
     selfHealPending.add(key);
     setTimeout(async()=>{
       try{
-        if(reportIdentity(a)!==key)return;
+        if(reportIdentity(a)!==key||root.document?.hidden)return;
         const out=await repairVerifiedStaleOnly(a);
         if(!out.applied)return;
         decorateReport(a,out.values);

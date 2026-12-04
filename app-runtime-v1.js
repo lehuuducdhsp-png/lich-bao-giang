@@ -2,6 +2,7 @@
 (function(){
   const VERSION='20260930.2';
   const LOOKAHEAD=8;
+  const mobile=window.matchMedia?.('(max-width: 760px)')?.matches;
   const YIELD_EVERY=5;
   const warmed=new Set();
   const startedAt=typeof performance!=='undefined'&&performance.now?performance.now():Date.now();
@@ -10,7 +11,7 @@
     return new Promise((resolve,reject)=>{
       if(document.getElementById(id)){resolve();return}
       const s=document.createElement('script');
-      s.id=id;s.src=src;s.async=false;s.onload=()=>resolve();s.onerror=()=>reject(new Error('Không tải được '+src));
+      s.id=id;s.src=src;s.async=false;s.onload=()=>resolve();s.onerror=()=>{s.remove();reject(new Error('Không tải được '+src))};
       document.body.appendChild(s);
     });
   }
@@ -34,7 +35,7 @@
   function yieldToBrowser(){
     return new Promise(resolve=>{
       if(document.hidden||typeof requestAnimationFrame!=='function'){setTimeout(resolve,0);return}
-      requestAnimationFrame(()=>resolve());
+      const t=setTimeout(resolve,120);requestAnimationFrame(()=>{clearTimeout(t);resolve()});
     });
   }
 
@@ -42,21 +43,21 @@
     for(let i=0;i<items.length;i++){
       if(lookahead)preloadWindow(items,i,lookahead);
       const [src,id]=items[i];
-      await add(src,id);
+      try{await add(src,id)}catch{await new Promise(r=>setTimeout(r,400));await add(src,id)}
       if(yieldEvery&&(i+1)%yieldEvery===0&&i+1<items.length)await yieldToBrowser();
     }
   }
 
   function waitForAuth(){
     return new Promise((resolve,reject)=>{
-      let poll=null,tries=0,settled=false;
+      let poll=null,tries=0,settled=false,reloadIssued=false;
       const finish=api=>{if(settled)return;settled=true;if(poll)clearInterval(poll);resolve(api)};
       const bind=()=>{
         const api=window.LBGAuth;if(!api)return false;
         if(poll){clearInterval(poll);poll=null}
         if(typeof api.onLogout==='function'&&!api.__lbgRuntimeReloadBound){
           api.__lbgRuntimeReloadBound=true;
-          api.onLogout(()=>{try{window.location.reload()}catch{}});
+          api.onLogout(()=>{if(!settled||reloadIssued)return;reloadIssued=true;try{window.location.reload()}catch{}});
         }
         if(api.profile&&!api.profile.must_change_password&&api.readyNotified){finish(api);return true}
         if(typeof api.onReady==='function')api.onReady(()=>finish(api));
@@ -96,8 +97,8 @@
         ['ga-suggestion-v7.js?v=20261122.5','lbgGaSuggestionV7Script'],
         ['ga-suggestion-cross-version-v1.js?v=20261113.3','lbgGaSuggestionCrossVersionV1Script']
       ];
-      preloadWindow(reportCore,0,reportCore.length);
-      await loadSequence(reportCore);
+      preloadWindow(reportCore,0,mobile?3:reportCore.length);
+      await loadSequence(reportCore,mobile?{lookahead:3,yieldEvery:2}:{});
       window.LBGRuntimeLoader.reportCoreReady=true;
       window.LBGRuntimeLoader.reportCoreFinishedAt=typeof performance!=='undefined'&&performance.now?performance.now():Date.now();
       document.dispatchEvent(new CustomEvent('lbg-report-core-ready',{detail:{version:VERSION}}));
@@ -161,7 +162,7 @@
 
       // Giữ nguyên tuyệt đối thứ tự thực thi cũ. Chỉ tải trước một cửa sổ nhỏ
       // để bỏ waterfall mạng và nhường 1 frame sau mỗi vài module để tránh giật UI.
-      await loadSequence(modules,{lookahead:LOOKAHEAD,yieldEvery:YIELD_EVERY});
+      await loadSequence(modules,{lookahead:mobile?3:LOOKAHEAD,yieldEvery:mobile?2:YIELD_EVERY});
       window.LBGRuntimeLoader.ready=true;
       window.LBGRuntimeLoader.finishedAt=typeof performance!=='undefined'&&performance.now?performance.now():Date.now();
       document.dispatchEvent(new CustomEvent('lbg-runtime-ready',{detail:{version:VERSION}}));
