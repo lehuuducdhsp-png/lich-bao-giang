@@ -6,8 +6,8 @@
   // Chỉ làm ấm đúng các script được index.html gọi trực tiếp.
   // Không thực thi module, không đọc/ghi dữ liệu người dùng, không prefetch bản cũ.
   const critical=[
-    'app-runtime-v1.js?v=20261127.2',
-    'patch-runtime-loader-v1.js?v=20261127.2-116'
+    'app-runtime-v1.js?v=20261127.2-117',
+    'patch-runtime-loader-v1.js?v=20261127.2-117'
   ];
 
   function hint(href){
