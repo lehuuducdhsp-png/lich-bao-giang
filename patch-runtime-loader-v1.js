@@ -32,7 +32,7 @@
 
   const RUNTIME_PATCHES=[
     ['ga-suggestion-multi-apply-v1.js?v=20260920.3','lbgGaSuggestionMultiApplyV1Script'],
-    ['ga-per-class-v2.js?v=20261113.3-116','lbgGaPerClassV2Script'],
+    ['ga-per-class-v2.js?v=20261113.3-117','lbgGaPerClassV2Script'],
     ['ga-multi-selection-bridge-v1.js?v=20260914.2','lbgGaMultiSelectionBridgeV1Script'],
     ['sheets-ga-save-safe-v1.js?v=20260913.1','lbgSheetsGaSaveSafeV1Script'],
     ['report-branding-v1.js?v=20260925.2','lbgReportBrandingV1Script'],
