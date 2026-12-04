@@ -49,3 +49,5 @@ assert.match(analysis,/auth-core-v2\.js\?v=20261129\.115/);
 console.log('PASS: 8 maintenance decision cases, server status before profile, owner toggle, polling and cache chain');
 
 require('./mobile-auth-recovery-117.test.cjs');
+
+require('./mobile-history-memory-117.test.cjs');
