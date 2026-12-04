@@ -1,8 +1,8 @@
 'use strict';
 (function(){
   const VERSION='20261127.2';
-  const LOOKAHEAD=6;
-  const YIELD_EVERY=5;
+  const LOOKAHEAD=window.matchMedia?.('(max-width: 760px)')?.matches?3:6;
+  const YIELD_EVERY=LOOKAHEAD===3?2:5;
   const warmed=new Set();
   const state=window.LBGPatchRuntime={
     version:VERSION,
@@ -64,7 +64,7 @@
   function yieldToBrowser(){
     return new Promise(resolve=>{
       if(document.hidden||typeof requestAnimationFrame!=='function'){setTimeout(resolve,0);return}
-      requestAnimationFrame(()=>resolve());
+      const t=setTimeout(resolve,120);requestAnimationFrame(()=>{clearTimeout(t);resolve()});
     });
   }
   function add(src,id){
@@ -73,7 +73,7 @@
       const s=document.createElement('script');
       s.id=id;s.src=src;s.async=false;
       s.onload=()=>resolve();
-      s.onerror=()=>reject(new Error('Không tải được '+src));
+      s.onerror=()=>{s.remove();reject(new Error('Không tải được '+src))};
       document.body.appendChild(s);
     });
   }
@@ -100,7 +100,7 @@
     for(let i=0;i<items.length;i++){
       preloadWindow(items,i,LOOKAHEAD);
       const [src,id]=items[i];
-      await add(src,id);
+      try{await add(src,id)}catch{await new Promise(r=>setTimeout(r,400));await add(src,id)}
       if((i+1)%YIELD_EVERY===0&&i+1<items.length)await yieldToBrowser();
     }
   }
