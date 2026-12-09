@@ -21,3 +21,27 @@ assert.equal('topic' in result.rows[0].fields,false);
 assert.throws(()=>parsePayrollWorkbook(f.build(),'12/2026'));
 const z=fixture();z.t[4][12]={formula:'C5+E5'};assert.equal('main' in parsePayrollWorkbook(z.build(),'11/2026').rows[0].fields,false);
 console.log('Payroll import regression passed');
+
+const oct=fixture();oct.t[1][0]=oct.t[1][0].replace('THÁNG 11','THÁNG 10');oct.p[0][0]=oct.p[0][0].replace('THÁNG 11','THÁNG 10');for(const r of oct.g)if(r.length)r.splice(2,1);
+const o=parsePayrollWorkbook(oct.build());
+assert.equal(o.period,'10/2026');
+assert.equal(o.rows[0].fields.gas1,undefined);
+assert.equal(o.rows[0].fields.gas2,1);
+assert.equal(o.rows[0].fields.extra,20);
+const sep=fixture();sep.t[1][0]=sep.t[1][0].replace('THÁNG 11','THÁNG 09');sep.p[0][0]=sep.p[0][0].replace('THÁNG 11','THÁNG 09');
+for(const r of sep.g){if(!r.length)continue;r.splice(2,1);r.splice(4,0,r===sep.g[0]?'Từ 40km trở lên (Số buổi)':r===sep.g[2]?2:0);}
+sep.t[2].splice(18,0,'HT-CĐ N.Trãi+V.Dạ3T');sep.t[4][18]=1;sep.t[4][19]=0;sep.t[4][20]=0;
+const e=parsePayrollWorkbook(sep.build());
+assert.equal(e.period,'09/2026');
+assert.equal(e.rows[0].fields.gas1,undefined);
+assert.equal(e.rows[0].fields.gas2,1);
+assert.equal(e.rows[0].fields.extra,20);
+assert.equal(e.rows[0].flags.gas40,2);
+assert.equal(e.rows[0].flags.topic3Special,1);
+assert.equal(e.rows[0].fields.gas40,undefined);
+assert.equal(e.rows[0].warnings.some(x=>x.includes('Chưa có đơn giá')),true);
+assert.equal(parsePayrollWorkbook(f.build()).period,'11/2026');
+assert.throws(()=>parsePayrollWorkbook(sep.build(),'11/2026'));
+sep.p[0][0]=sep.p[0][0].replace('THÁNG 09','THÁNG 10');
+assert.throws(()=>parsePayrollWorkbook(sep.build()));
+console.log('Multi-month layout and month detection checks passed');
