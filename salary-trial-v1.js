@@ -75,7 +75,35 @@ function parsePayrollWorkbook(book,expectedPeriod){
   }
   return {period,rows,costs};
 }
-if(typeof module!=='undefined'&&module.exports){module.exports={calculate,compileDraft,parsePayrollWorkbook};return;}
+function prepareSalarySource(q, syncAssist) {
+  const read=e=>{const s=e?.textContent?.trim()||"";return /^\d+$/.test(s)?Number(s):NaN};
+  const readTotals=()=>{
+    const main=read(q("month2Main")),assist=read(q("month2Assist"));
+    const boxes=q("month2Summary")?.querySelectorAll?.(".sum b");
+    const weeks=boxes?.length>=4?String(boxes[3].textContent||"").trim().match(/^(\d+)\s*\/\s*(\d+)$/):null;
+    const usable=Number.isSafeInteger(main)&&Number.isSafeInteger(assist)&&(!weeks||Number(weeks[1])>0);
+    return {main,assist,usable};
+  };
+  const context=()=>[q("month2Teacher")?.value,q("month2Select")?.value,q("year")?.value].join("|");
+  const before=context();let totals=readTotals(),attempted=false,error="";
+  if(!totals.usable){
+    const build=q("month2Build");
+    if(build&&!build.disabled&&typeof build.click==="function"){attempted=true;try{build.click()}catch(e){error=String(e?.message||e)}}
+  }
+  if(before!==context())return {usable:false,main:NaN,assist:NaN,attempted,error:"Tháng hoặc giáo viên đã thay đổi; hãy chọn lại."};
+  totals=readTotals();
+  if(totals.usable&&typeof syncAssist==="function"){
+    try{
+      // Existing monthly assist patch requires rendered weekly cells; do not overwrite an independently supplied total when none exist.
+      const preview=q("month2Preview");
+      if(preview?.querySelector?.(".mt-assist"))syncAssist();
+      totals=readTotals();
+    }catch(e){return {usable:false,main:NaN,assist:NaN,attempted,error:"Không thể đồng bộ tiết trợ: "+String(e?.message||e)}}
+  }
+  if(before!==context())return {usable:false,main:NaN,assist:NaN,attempted,error:"Ngữ cảnh bảng kê đã thay đổi."};
+  return {...totals,attempted,error};
+}
+if(typeof module!=='undefined'&&module.exports){module.exports={calculate,compileDraft,parsePayrollWorkbook,prepareSalarySource};return;}
 function install(calc,compile){
   const q=id=>document.getElementById(id),owner=()=>window.LBGAccess?.context?.is_owner===true,fmt=n=>n.toLocaleString("vi-VN")+" đ";
   const drafts=new Map(),imports=new Map(),kinds={topic:["Chuyên đề","Số tiết"],supplies:["Đồ dùng","Số tiền (đ)"],paid:["Chuyển khoản","Số tiền (đ)"]};
@@ -91,11 +119,11 @@ function install(calc,compile){
   function download(data,name,type){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
   function open(){
     if(!owner())return;
-    const teacher=q("month2Teacher"),code=teacher?.value,month=q("month2Select")?.value,year=Number(q("year")?.value),main=q("month2Main"),assist=q("month2Assist");
+    const teacher=q("month2Teacher"),code=teacher?.value,month=q("month2Select")?.value,year=Number(q("year")?.value);
     if(!code||!month||!year||!teacher.selectedOptions[0]||teacher.disabled)return alert("Hãy chọn giáo viên và tháng trong bảng kê.");
-    const parse=e=>{const s=e?.textContent.trim()||"";return /^\d+$/.test(s)?Number(s):NaN};
-    const mm=parse(main),aa=parse(assist),hasTKB=Number.isSafeInteger(mm)&&Number.isSafeInteger(aa),m=hasTKB?mm:0,a=hasTKB?aa:0;
-    const name=teacher.selectedOptions[0]?.textContent||code,period=String(month).padStart(2,"0")+"/"+(Number(month)>=8?year:year+1),key=code+"|"+period;
+    const prepared=prepareSalarySource(q,()=>window.LBGAssistPSummaryMonthlySafe?.syncMonthlyAssist?.());
+    const hasTKB=prepared.usable,m=hasTKB?prepared.main:0,a=hasTKB?prepared.assist:0;
+    const name=teacher.selectedOptions[0]?.dataset?.name||teacher.selectedOptions[0]?.textContent||code,period=String(month).padStart(2,"0")+"/"+(Number(month)>=8?year:year+1),key=code+"|"+period;
     const source={main:hasTKB?m:null,assist:hasTKB?a:null};let excelSource=null;
     let dirty=false;
     const warnings=q("month2Summary")?.querySelector(".alert.warn")?.textContent||"";
@@ -125,7 +153,8 @@ function install(calc,compile){
     }
     const imp=section("00 · Nguồn dữ liệu tính lương","TKB là dự kiến. Tải tổng kê Excel đúng tháng, chọn đúng dòng giáo viên rồi xác nhận thay thế từng khoản. Không cộng hai nguồn.");
     imp.grid.style.display="block";
-    const sourceText=add("p",hasTKB?"Nguồn TKB: "+m+" chính / "+a+" trợ":"Chưa có tổng hợp TKB. Có thể tải Excel hoặc nhập số liệu có lý do.",imp.grid);
+    const sourceText=add("p",hasTKB?"Đã tự lấy TKB: "+m+" chính / "+a+" trợ":"Không đọc được TKB của tháng đang chọn. Kiểm tra TKB, tải Excel hoặc nhập số tiết thủ công.",imp.grid);
+    if(prepared.error)add("p",prepared.error,imp.grid).style.color="#92400e";
     const upload=add("input","",imp.grid);upload.type="file";upload.accept=".xlsx";style(upload);
     const importPanel=add("div","",imp.grid);
     function renderImport(){
@@ -228,7 +257,7 @@ function install(calc,compile){
     function current(show=true){
       try{
         if(!owner()||signature!==snapshot())throw Error("Nguồn hoặc quyền truy cập đã thay đổi. Đóng và tổng hợp lại.");
-        const raw=collect();if(!hasTKB&&(!raw.override||!raw.reason||raw.values.main===""||raw.values.assist===""))throw Error("Chưa có TKB; cần nhập Excel hoặc xác nhận số tiết thủ công.");if((Number(raw.values.main)!==m||Number(raw.values.assist)!==a)&&(!raw.override||!raw.reason))throw Error("Cần cho phép điều chỉnh và ghi lý do thay đổi tiết.");
+        const raw=collect();if(!hasTKB&&(!raw.override||!raw.reason||raw.values.main===""||raw.values.assist===""))throw Error("Không có số tiết TKB hợp lệ. Tải Excel hoặc bật Cho phép điều chỉnh tiết chính/trợ, điền cả hai số tiết và lý do.");if((Number(raw.values.main)!==m||Number(raw.values.assist)!==a)&&(!raw.override||!raw.reason))throw Error("Cần cho phép điều chỉnh và ghi lý do thay đổi tiết.");
         if((raw.lines.topic||[]).some(x=>![2,3,4,5].includes(Number(x.value))))throw Error("Chuyên đề chi tiết phải chọn mức 2, 3, 4 hoặc 5 tiết.");const {v,known}=compile(raw),r=calc(v);return {raw,r,known,rows:rowsFor(raw,r,known)};
       }catch(e){if(show)status.textContent=e.message;return null}
     }
