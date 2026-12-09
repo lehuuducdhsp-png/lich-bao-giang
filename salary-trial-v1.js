@@ -35,7 +35,7 @@ function parsePayrollWorkbook(book,expectedPeriod){
   if(!match||Number(match[1])<1||Number(match[1])>12||Number(match[3])!==Number(match[2])+1)throw Error("Không xác định được tháng/năm học từ tiêu đề Tiết dạy.");
   const month=Number(match[1]),year=month>=8?Number(match[2]):Number(match[3]),period=String(month).padStart(2,"0")+"/"+year;
   if(period!==expectedPeriod)throw Error("File tổng kê "+period+" không khớp tháng đang chọn "+expectedPeriod+".");
-  const find=(w,r,pred,label)=>{const matches=[];for(let c=1;c<=w.columnCount;c++)if(pred(folded(w,r,c)))matches.push(c);if(matches.length!==1)throw Error("Không xác định duy nhất cột "+label+" tại sheet "+w.name);return matches[0]};
+  const find=(w,r,pred,label)=>{const matches=[];for(let c=1;c<=w.columnCount;c++){const x=w.getCell(r,c);if(x.isMerged&&x.master?.address!==x.address)continue;if(pred(folded(w,r,c)))matches.push(c)}if(matches.length!==1)throw Error("Không xác định duy nhất cột "+label+" tại sheet "+w.name);return matches[0]};
   const th=find(t,3,x=>x==="kns tieu hoc","KNS Tiểu học"),tc=find(t,3,x=>x==="kns thcs","KNS THCS");
   for(const c of [th,tc])if(folded(t,4,c)!=="giang chinh"||folded(t,4,c+1)!=="tro giang")throw Error("Cặp cột chính/trợ không đúng.");
   const lead=find(t,3,x=>x==="truong nhom","Trưởng nhóm"),topic=find(t,3,x=>x==="cd -ho tro"||x.replace(/\s/g,"")==="cd-hotro","CĐ hỗ trợ"),hh=find(t,3,x=>x==="hh-cd 2t","HH-CĐ 2T"),meal=find(t,3,x=>x==="ht com trua","HT cơm trưa"),notes=find(t,3,x=>x==="ghi chu","Ghi chú");
@@ -54,7 +54,7 @@ function parsePayrollWorkbook(book,expectedPeriod){
     const put=(k,v)=>{if(v!==null)fields[k]=v};
     put("meal",read(t,r,meal,true));
     const sr=ss.get(key)?.r,gr=gs.get(key)?.r;
-    if(sr)put("supplies",read(s,sr,totalSupply));else warnings.push("Không thấy đúng tên ở sheet Đồ dùng.");
+    if(sr){const amount=read(s,sr,totalSupply);put("supplies",amount);if(amount===null)warnings.push("Tổng đồ dùng trống hoặc không hợp lệ; giữ số đã nhập.")}else warnings.push("Không thấy đúng tên ở sheet Đồ dùng.");
     if(gr)for(const [i,k] of ["gas1","gas2","gas3","extra"].entries())put(k,read(g,gr,gasCols[i],true));else warnings.push("Không thấy đúng tên ở sheet Xăng xe.");
     const flags={lead:read(t,r,lead,true),topicSupport:read(t,r,topic,true),topic2:read(t,r,hh,true),note:cell(t,r,notes)};
     if(flags.note)warnings.push("Ghi chú tổng kê: "+flags.note);
@@ -89,7 +89,7 @@ function install(calc,compile){
   function open(){
     if(!owner())return;
     const teacher=q("month2Teacher"),code=teacher?.value,month=q("month2Select")?.value,year=Number(q("year")?.value),main=q("month2Main"),assist=q("month2Assist");
-    if(!code||!month||!year||!teacher.selectedOptions[0])return alert("Hãy chọn giáo viên và tháng trong bảng kê.");
+    if(!code||!month||!year||!teacher.selectedOptions[0]||teacher.disabled)return alert("Hãy chọn giáo viên và tháng trong bảng kê.");
     const parse=e=>{const s=e?.textContent.trim()||"";return /^\d+$/.test(s)?Number(s):NaN};
     const mm=parse(main),aa=parse(assist),hasTKB=Number.isSafeInteger(mm)&&Number.isSafeInteger(aa),m=hasTKB?mm:0,a=hasTKB?aa:0;
     const name=teacher.selectedOptions[0]?.textContent||code,period=String(month).padStart(2,"0")+"/"+(Number(month)>=8?year:year+1),key=code+"|"+period;
@@ -124,7 +124,7 @@ function install(calc,compile){
     imp.grid.style.display="block";
     const sourceText=add("p",hasTKB?"Nguồn TKB: "+m+" chính / "+a+" trợ":"Chưa có tổng hợp TKB. Có thể tải Excel hoặc nhập số liệu có lý do.",imp.grid);
     const upload=add("input","",imp.grid);upload.type="file";upload.accept=".xlsx";style(upload);
-    const importPanel=add("div","",imp.grid);let pending=null;
+    const importPanel=add("div","",imp.grid);
     function renderImport(){
       importPanel.replaceChildren();
       if(excelSource)add("p","Đang dùng số liệu Excel: "+excelSource.file+" · "+excelSource.name+" · dòng "+excelSource.row,importPanel);
@@ -143,7 +143,7 @@ function install(calc,compile){
         const table=add("table","",preview);table.style.cssText="width:100%;font-size:13px;border-collapse:collapse;margin:10px 0";
         const h=add("tr","",table);for(const k of ["Áp dụng","Khoản","Đang dùng / TKB","Excel","Chênh"])add("th",k,h);
         const selections={};
-        for(const [k,v] of Object.entries(row.fields)){const tr=add("tr","",table),td=add("td","",tr),cb=add("input","",td);cb.type="checkbox";cb.checked=true;selections[k]=cb;const old=Number(inputs[k]?.value||0);for(const val of [labels[k]||k,old.toLocaleString("vi-VN"),v.toLocaleString("vi-VN"),(v-old).toLocaleString("vi-VN")]){const z=add("td",val,tr);z.style.cssText="padding:6px;border-bottom:1px solid #eee"}}
+        for(const [k,v] of Object.entries(row.fields)){const tr=add("tr","",table),td=add("td","",tr),cb=add("input","",td);cb.type="checkbox";cb.checked=true;selections[k]=cb;const old=inputs[k]?.value===""?null:Number(inputs[k]?.value||0);for(const val of [labels[k]||k,old===null?"—":old.toLocaleString("vi-VN"),v.toLocaleString("vi-VN"),old===null?"—":(v-old).toLocaleString("vi-VN")]){const z=add("td",val,tr);z.style.cssText="padding:6px;border-bottom:1px solid #eee"}}
         for(const w of row.warnings)add("p","⚠ "+w,preview).style.color="#92400e";
         add("p","Trưởng nhóm: "+(row.flags.lead??"chưa rõ")+" · CĐ hỗ trợ: "+(row.flags.topicSupport??"chưa rõ")+" · HH-CĐ 2T: "+(row.flags.topic2??"chưa rõ")+". Đối chiếu rồi nhập riêng.",preview);
         button("Áp dụng khoản đã chọn",preview,()=>{
@@ -168,7 +168,7 @@ function install(calc,compile){
     const config=[field(s1.grid,"hsl","HSL","","0.01"),field(s1.grid,"quota","Định mức",""),field(s1.grid,"rate","Đơn giá tiết chính (đ)",""),field(s1.grid,"bh","Bảo hiểm (đ)",496650),field(s1.grid,"cd","Công đoàn (đ)",48000)];
     const partNote=add("p","Thỉnh giảng: 48.000 đ/tiết quy đổi; BH và CĐ bằng 0.",s1.el);
     const s2=section("02 · Tiết dạy và quy đổi","Tiết chính và trợ được lấy tự động. Chỉ sửa khi đã đối chiếu; phải ghi lý do.");
-    field(s2.grid,"main","Tiết chính",m);field(s2.grid,"assist","Tiết trợ",a);field(s2.grid,"extra","Tiết lẻ (độc lập)",0);field(s2.grid,"topic","Tiết chuyên đề khác (ngoài danh sách)",0);field(s2.grid,"lead","Lượt trưởng nhóm đã duyệt (×5)",0);
+    field(s2.grid,"main","Tiết chính",hasTKB?m:"");field(s2.grid,"assist","Tiết trợ",hasTKB?a:"");field(s2.grid,"extra","Tiết lẻ (độc lập)",0);field(s2.grid,"topic","Tiết chuyên đề khác (ngoài danh sách)",0);field(s2.grid,"lead","Lượt trưởng nhóm đã duyệt (×5)",0);
     const overrideLabel=add("label","",s2.el),override=add("input","",overrideLabel);override.type="checkbox";overrideLabel.append(document.createTextNode(" Cho phép điều chỉnh tiết chính/trợ"));
     const reason=add("textarea","",s2.el);style(reason);reason.rows=2;reason.maxLength=500;reason.placeholder="Lý do điều chỉnh (bắt buộc nếu số tiết khác nguồn)";
     add("p",hasTKB?"Nguồn bảng kê: "+m+" chính · "+a+" trợ":"Chưa có số tiết TKB; không mặc định 0 là số thực dạy.",s2.el).style.fontSize="13px";
@@ -217,7 +217,7 @@ function install(calc,compile){
     function current(show=true){
       try{
         if(!owner()||signature!==snapshot())throw Error("Nguồn hoặc quyền truy cập đã thay đổi. Đóng và tổng hợp lại.");
-        const raw=collect();if(!hasTKB&&(!raw.override||!raw.reason))throw Error("Chưa có TKB; cần nhập Excel hoặc xác nhận số tiết thủ công.");if((Number(raw.values.main)!==m||Number(raw.values.assist)!==a)&&(!raw.override||!raw.reason))throw Error("Cần cho phép điều chỉnh và ghi lý do thay đổi tiết.");
+        const raw=collect();if(!hasTKB&&(!raw.override||!raw.reason||raw.values.main===""||raw.values.assist===""))throw Error("Chưa có TKB; cần nhập Excel hoặc xác nhận số tiết thủ công.");if((Number(raw.values.main)!==m||Number(raw.values.assist)!==a)&&(!raw.override||!raw.reason))throw Error("Cần cho phép điều chỉnh và ghi lý do thay đổi tiết.");
         const {v,known}=compile(raw),r=calc(v);return {raw,r,known,rows:rowsFor(raw,r,known)};
       }catch(e){if(show)status.textContent=e.message;return null}
     }
@@ -235,8 +235,8 @@ function install(calc,compile){
       for(const [k,v] of data.rows){const tr=add("tr","",table),l=add("td",k,tr),z=add("td",typeof v==="number"?(v.toLocaleString("vi-VN")):String(v),tr);l.style.cssText="padding:6px;border-bottom:1px solid #eee";z.style.cssText="padding:6px;border-bottom:1px solid #eee;text-align:right;overflow-wrap:anywhere"}
     }
     function changed(){dirty=true;check.checked=false;status.textContent="Có thay đổi chưa lưu.";render()}
-    function apply(raw){excelSource=raw.excel?.period===period?raw.excel:null;for(const k of valueKeys)if(k in raw.values)inputs[k].value=raw.values[k];override.checked=raw.override;reason.value=raw.reason;note.value=raw.note;lines=clone(raw.lines);if(!override.checked){inputs.main.value=m;inputs.assist.value=a}check.checked=false;renderLines();render();renderImport()}
-    override.addEventListener("change",()=>{if(!override.checked){inputs.main.value=m;inputs.assist.value=a;reason.value="";excelSource=null;renderImport()}});
+    function apply(raw){excelSource=raw.excel?.period===period?raw.excel:null;for(const k of valueKeys)if(k in raw.values)inputs[k].value=raw.values[k];override.checked=raw.override;reason.value=raw.reason;note.value=raw.note;lines=clone(raw.lines);if(!override.checked){inputs.main.value=hasTKB?m:"";inputs.assist.value=hasTKB?a:""}check.checked=false;renderLines();render();renderImport()}
+    override.addEventListener("change",()=>{if(!override.checked){inputs.main.value=hasTKB?m:"";inputs.assist.value=hasTKB?a:"";reason.value="";excelSource=null;renderImport()}});
     d.addEventListener("input",e=>{if(e.target!==check&&e.target!==file)changed();else render()});d.addEventListener("change",e=>{if(e.target!==check&&e.target!==file)changed();else render()});
     function requestClose(){if(!dirty||window.confirm("Có dữ liệu chưa lưu nháp. Bạn có muốn đóng?"))d.close()}
     d.addEventListener("cancel",e=>{e.preventDefault();requestClose()});
