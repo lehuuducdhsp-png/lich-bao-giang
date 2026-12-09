@@ -36,3 +36,18 @@ assert.throws(()=>compileDraft({values:{topic4:1},lines:{topic:[{value:4}]}}));
 assert.throws(()=>compileDraft({values:{topic5:1,lead:1},lines:{}}));
 assert.throws(()=>compileDraft({values:{topic3:0.5},lines:{}}));
 console.log('Topic levels and rate normalization passed');
+
+const {prepareSalarySource}=require('./salary-trial-v1.js');
+function fixture(nodes){return {nodes,q:id=>nodes[id]||null}}
+let source=fixture({month2Teacher:{value:'GV1'},month2Select:{value:'11'},year:{value:'2026'},month2Build:{click(){source.nodes.month2Main={textContent:'43'};source.nodes.month2Assist={textContent:'20'}}}});
+assert.equal(prepareSalarySource(source.q).main,43);
+assert.equal(prepareSalarySource(source.q).attempted,false);
+source.nodes.month2Preview={querySelector:()=>({})};
+assert.equal(prepareSalarySource(source.q,()=>{source.nodes.month2Assist.textContent='21'}).assist,21);
+source=fixture({month2Main:{textContent:'0'},month2Assist:{textContent:'0'},month2Summary:{querySelectorAll:()=>[{}, {}, {},{textContent:'0/5'}]}});
+assert.equal(prepareSalarySource(source.q).usable,false);
+source.nodes.month2Summary.querySelectorAll=()=>[{}, {}, {},{textContent:'5/5'}];
+assert.equal(prepareSalarySource(source.q).usable,true);
+source=fixture({month2Teacher:{value:'GV1'},month2Build:{click(){source.nodes.month2Teacher.value='GV2';source.nodes.month2Main={textContent:'43'};source.nodes.month2Assist={textContent:'20'}}}});
+assert.equal(prepareSalarySource(source.q).usable,false);
+console.log('Automatic monthly source checks passed');
