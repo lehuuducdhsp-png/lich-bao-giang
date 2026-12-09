@@ -37,12 +37,13 @@ function parsePayrollWorkbook(book,expectedPeriod){
   const title=norm(cell(t,2,1)),match=title.match(/thang\s+(\d{1,2})\s+nh\s+(\d{4})\s*[-–]\s*(\d{4})/);
   if(!match||Number(match[1])<1||Number(match[1])>12||Number(match[3])!==Number(match[2])+1)throw Error("Không xác định được tháng/năm học từ tiêu đề Tiết dạy.");
   const month=Number(match[1]),year=month>=8?Number(match[2]):Number(match[3]),period=String(month).padStart(2,"0")+"/"+year;
-  if(period!==expectedPeriod)throw Error("File tổng kê "+period+" không khớp tháng đang chọn "+expectedPeriod+".");
-  const find=(w,r,pred,label)=>{const matches=[];for(let c=1;c<=w.columnCount;c++){const x=w.getCell(r,c);if(x.isMerged&&x.master?.address!==x.address)continue;if(pred(folded(w,r,c)))matches.push(c)}if(matches.length!==1)throw Error("Không xác định duy nhất cột "+label+" tại sheet "+w.name);return matches[0]};
+  if(expectedPeriod&&period!==expectedPeriod)throw Error("File tổng kê "+period+" không khớp tháng đang chọn "+expectedPeriod+".");
+  const find=(w,r,pred,label,optional=false)=>{const matches=[];for(let c=1;c<=w.columnCount;c++){const x=w.getCell(r,c);if(x.isMerged&&x.master?.address!==x.address)continue;if(pred(folded(w,r,c)))matches.push(c)}if(optional&&!matches.length)return null;if(matches.length!==1)throw Error("Không xác định duy nhất cột "+label+" tại sheet "+w.name);return matches[0]};
   const th=find(t,3,x=>x==="kns tieu hoc","KNS Tiểu học"),tc=find(t,3,x=>x==="kns thcs","KNS THCS");
   for(const c of [th,tc])if(folded(t,4,c)!=="giang chinh"||folded(t,4,c+1)!=="tro giang")throw Error("Cặp cột chính/trợ không đúng.");
   const lead=find(t,3,x=>x==="truong nhom","Trưởng nhóm"),topic=find(t,3,x=>x==="cd -ho tro"||x.replace(/\s/g,"")==="cd-hotro","CĐ hỗ trợ"),hh=find(t,3,x=>x==="hh-cd 2t","HH-CĐ 2T"),meal=find(t,3,x=>x==="ht com trua","HT cơm trưa"),notes=find(t,3,x=>x==="ghi chu","Ghi chú");
-  const totalSupply=find(s,1,x=>x==="tong","Tổng đồ dùng"),gasCols=[find(g,1,x=>/10\s*-\s*18\s*km/.test(x),"Xăng 10–18"),find(g,1,x=>/18\s*-\s*25\s*km/.test(x),"Xăng 18–25"),find(g,1,x=>/25\s*-\s*40\s*km/.test(x),"Xăng 25–40"),find(g,1,x=>x.includes("ho tro tiet le"),"Tiết lẻ")];
+  const totalSupply=find(s,1,x=>x==="tong","Tổng đồ dùng"),gasCols=[find(g,1,x=>/10\s*[-–]\s*18\s*km/.test(x),"Xăng 10–18",true),find(g,1,x=>/18\s*[-–]\s*25\s*km/.test(x),"Xăng 18–25",true),find(g,1,x=>/25\s*[-–]\s*40\s*km/.test(x),"Xăng 25–40",true),find(g,1,x=>x.includes("ho tro tiet le"),"Tiết lẻ",true)];
+  const gas40=find(g,1,x=>/40\s*km\s*tro len/.test(x),"Xăng từ 40 km",true),specialTopic=find(t,3,x=>x.includes("ht-cd")&&x.includes("3t"),"HT-CĐ 3T",true);
   const named=(w,start)=>{const rows=new Map();for(let r=start;r<=w.rowCount;r++){const id=value(w,r,1),name=cell(w,r,2);if(!/^\d+$/.test(str(id))||!name)continue;const k=norm(name);if(rows.has(k))throw Error("Tên trùng trong "+w.name+": "+name);rows.set(k,{r,name})}return rows};
   const ts=named(t,5),ss=named(s,2),gs=named(g,2);if(!ts.size)throw Error("Không có giáo viên trong bảng tổng kê.");
   const weeks=[];for(let c=3;c<th;c++)if(folded(t,4,c)==="giang chinh"&&folded(t,4,c+1)==="tro giang")weeks.push(c);
@@ -58,15 +59,17 @@ function parsePayrollWorkbook(book,expectedPeriod){
     put("meal",read(t,r,meal,true));
     const sr=ss.get(key)?.r,gr=gs.get(key)?.r;
     if(sr){const amount=read(s,sr,totalSupply);put("supplies",amount);if(amount===null)warnings.push("Tổng đồ dùng trống hoặc không hợp lệ; giữ số đã nhập.")}else warnings.push("Không thấy đúng tên ở sheet Đồ dùng.");
-    if(gr){for(const [i,k] of ["gas1","gas2","gas3","extra"].entries()){const x=read(g,gr,gasCols[i],k!=="extra");put(k,x);if(k==="extra"&&x===null)warnings.push("Tiết lẻ trống hoặc không hợp lệ; giữ số đã nhập.")}}else warnings.push("Không thấy đúng tên ở sheet Xăng xe.");
-    const flags={lead:read(t,r,lead,true),topicSupport:read(t,r,topic,true),topic2:read(t,r,hh,true),note:cell(t,r,notes)};
+    if(gr){for(const [i,k] of ["gas1","gas2","gas3","extra"].entries()){if(!gasCols[i])continue;const x=read(g,gr,gasCols[i],k!=="extra");put(k,x);if(k==="extra"&&x===null)warnings.push("Tiết lẻ trống hoặc không hợp lệ; giữ số đã nhập.")}}else warnings.push("Không thấy đúng tên ở sheet Xăng xe.");
+    const flags={lead:read(t,r,lead,true),topicSupport:read(t,r,topic,true),topic2:read(t,r,hh,true),topic3Special:specialTopic?read(t,r,specialTopic,true):0,gas40:gr&&gas40?read(g,gr,gas40,true):0,note:cell(t,r,notes)};
+    if(flags.gas40)warnings.push("Xăng từ 40 km: "+flags.gas40+" lượt. Chưa có đơn giá được chốt; nhập khoản bổ sung sau khi kiểm tra.");
+    if(flags.topic3Special)warnings.push("HT-CĐ N.Trãi + V.Dạ 3T: "+flags.topic3Special+". Kiểm tra vai trò và số chuyên đề trước khi nhập.");
     if(flags.note)warnings.push("Ghi chú tổng kê: "+flags.note);
     if(flags.lead||flags.topicSupport||flags.topic2)warnings.push("Có trưởng nhóm/chuyên đề: kiểm tra số tiết và nhập riêng, không tự suy diễn số tiết.");
     rows.push({key,name,row:r,fields,flags,warnings});
   }
   const costs=[];
   if(folded(p,2,6)!=="so tien"||folded(p,2,7)!=="nguoi nhan")throw Error("Cấu trúc sheet Chi phí không khớp mẫu.");
-  const costTitle=norm(cell(p,1,1));if(!new RegExp("thang\\s+"+month+"\\b").test(costTitle)||!costTitle.includes(String(Number(match[2])))||!costTitle.includes(String(Number(match[3]))))throw Error("Tiêu đề sheet Chi phí không khớp tháng/năm học.");
+  const costTitle=norm(cell(p,1,1));if(!new RegExp("thang\\s+0?"+month+"\\b").test(costTitle)||!costTitle.includes(String(Number(match[2])))||!costTitle.includes(String(Number(match[3]))))throw Error("Tiêu đề sheet Chi phí không khớp tháng/năm học.");
   for(let r=3;r<=p.rowCount;r++){
     const receiver=cell(p,r,7);if(!receiver)continue;
     let amount=null,error="";try{amount=num(p,r,6)}catch(e){error=e.message}
@@ -150,23 +153,38 @@ function install(calc,compile){
   }
   async function uploadShared(input){
     if(!owner()||uploadBusy)return;
-    const period=periodNow(),file=input.files?.[0],status=q("lbgPayrollSharedStatus"),button=q("lbgPayrollSharedUpload"),token=epoch;
-    if(!file)return;
-    if(!period){input.value="";return alert("Chọn tháng trước khi tải tổng kê.")}
+    const files=Array.from(input.files||[]),status=q("lbgPayrollSharedStatus"),button=q("lbgPayrollSharedUpload"),token=epoch;
+    if(!files.length)return;
+    if(files.length>24){input.value="";return alert("Tối đa 24 file mỗi lần tải.")}
     uploadBusy=true;++refreshSeq;if(button)button.disabled=true;
+    const results=[],parsed=[],counts=new Map();
     try{
-      if(!/\.xlsx$/i.test(file.name)||file.size>10*1024*1024)throw Error("Chỉ nhận .xlsx tối đa 10 MB.");
       if(typeof ExcelJS==="undefined")throw Error("Thư viện Excel chưa sẵn sàng.");
-      if(status)status.textContent="Đang đọc và kiểm tra Excel…";
-      const book=new ExcelJS.Workbook();await book.xlsx.load(await file.arrayBuffer());
-      if(token!==epoch||!owner()||period!==periodNow())throw Error("Tháng hoặc phiên đăng nhập đã thay đổi.");
-      const data=parsePayrollWorkbook(book,period);
-      const existing=await loadShared(period);
-      if(token!==epoch||!owner()||period!==periodNow())throw Error("Tháng hoặc phiên đăng nhập đã thay đổi.");
-      const prompt=(existing?"Thay tổng kê hiện có của tháng ":"Lưu tổng kê tháng ")+period+" ("+data.rows.length+" giáo viên)? Các bản nháp đã chỉnh riêng không bị ghi đè.";
-      if(!window.confirm(prompt)){if(status)status.textContent=describeShared(period,existing);return}
-      const entry=await saveShared(period,file.name.slice(0,250),data);
-      if(token===epoch&&owner()&&period===periodNow()&&status)status.textContent="Đã lưu · "+describeShared(period,entry)+" · tự điền khi mở lương";
+      for(const file of files){
+        if(token!==epoch||!owner())return;
+        if(status)status.textContent="Đang kiểm tra "+file.name+"…";
+        try{
+          if(!/\.xlsx$/i.test(file.name)||file.size>10*1024*1024)throw Error("Chỉ nhận .xlsx tối đa 10 MB.");
+          const book=new ExcelJS.Workbook();await book.xlsx.load(await file.arrayBuffer());
+          if(token!==epoch||!owner())return;
+          const data=parsePayrollWorkbook(book);
+          parsed.push({file,data});counts.set(data.period,(counts.get(data.period)||0)+1);
+        }catch(e){results.push(file.name+": lỗi – "+e.message)}
+      }
+      for(const {file,data} of parsed){
+        if(token!==epoch||!owner())return;
+        const period=data.period;
+        if(counts.get(period)>1){results.push(file.name+": bỏ qua – có nhiều file cùng tháng "+period+" trong lần tải; chọn lại một bản.");continue}
+        try{
+          const existing=await loadShared(period);
+          if(token!==epoch||!owner())return;
+          const prompt=(existing?"Thay tổng kê đang lưu tháng ":"Lưu tổng kê tháng ")+period+" ("+data.rows.length+" giáo viên)? Bản nháp riêng không bị ghi đè.";
+          if(!window.confirm(prompt)){results.push(period+": giữ nguyên, không cập nhật");continue}
+          const entry=await saveShared(period,file.name.slice(0,250),data);
+          results.push(period+": đã lưu "+entry.data.rows.length+" giáo viên");
+        }catch(e){results.push(period+": lỗi – "+e.message)}
+      }
+      if(token===epoch&&owner()&&status)status.textContent=results.join(" | ")+" · "+describeShared(periodNow(),imports.get(periodNow()));
     }catch(e){if(token===epoch&&owner()&&status)status.textContent="Không lưu tổng kê: "+e.message}
     finally{if(token===epoch){uploadBusy=false;input.value="";if(button)button.disabled=false}}
   }
@@ -382,12 +400,12 @@ function install(calc,compile){
     if(q("lbgPayrollSharedPanel"))return;
     const anchor=q("month2Extras");if(!anchor)return;
     const panel=document.createElement("section");panel.id="lbgPayrollSharedPanel";panel.style.cssText="margin-top:12px;padding:12px;border:1px solid #e7cdb9;border-radius:12px;background:#fffaf6";
-    const title=document.createElement("strong");title.textContent="Tổng kê Excel dùng chung theo tháng";panel.append(title);
+    const title=document.createElement("strong");title.textContent="Tổng kê Excel dùng chung – tự nhận diện tháng";panel.append(title);
     const status=document.createElement("p");status.id="lbgPayrollSharedStatus";status.setAttribute("role","status");status.style.cssText="margin:8px 0;font-size:13px;overflow-wrap:anywhere";panel.append(status);
-    const file=document.createElement("input");file.type="file";file.accept=".xlsx";file.hidden=true;file.onchange=()=>uploadShared(file);panel.append(file);
+    const file=document.createElement("input");file.type="file";file.accept=".xlsx";file.multiple=true;file.hidden=true;file.onchange=()=>uploadShared(file);panel.append(file);
     const actions=document.createElement("div");actions.style.cssText="display:flex;flex-wrap:wrap;gap:8px";panel.append(actions);
     const button=(id,label,fn)=>{const b=document.createElement("button");b.id=id;b.type="button";b.className="btn outline";b.textContent=label;b.onclick=fn;actions.append(b);return b};
-    button("lbgPayrollSharedUpload","Tải / cập nhật Excel tổng kê tháng",()=>file.click());
+    button("lbgPayrollSharedUpload","Tải / cập nhật Excel (nhiều tháng)",()=>file.click());
     button("lbgPayrollSharedRefresh","Làm mới",refreshShared);
     button("lbgSalaryTrialOpen","Quản lý bảng lương (BẢN THỬ)",openShared);
     anchor.insertAdjacentElement("afterend",panel);refreshShared();
