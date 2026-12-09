@@ -131,7 +131,7 @@
         state.runtimeReady=true;state.runtimeFinishedAt=now();
         installGaProgressLauncher();
         // Isolated payroll preview: never block existing report runtime.
-        add('salary-trial-v1.js?v=20261209.1','lbgSalaryTrialV1Script').catch(error=>console.warn('Payroll trial unavailable:',error));
+        add('salary-trial-v1.js?v=20261209.2','lbgSalaryTrialV1Script').catch(error=>console.warn('Payroll trial unavailable:',error));
         document.dispatchEvent(new CustomEvent('lbg-patch-runtime-ready',{detail:{version:VERSION}}));
         armCheckin();
       }catch(error){state.errors.push(String(error?.message||error));console.error('Patch runtime:',error);throw error}
