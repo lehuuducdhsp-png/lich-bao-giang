@@ -45,6 +45,7 @@ function install(calc,compile){
     const m=parse(main),a=parse(assist);if(!Number.isSafeInteger(m)||!Number.isSafeInteger(a))return alert("Không đọc được tổng tiết.");
     const name=teacher.selectedOptions[0]?.textContent||code,period=String(month).padStart(2,"0")+"/"+(Number(month)>=8?year:year+1),key=code+"|"+period;
     const source={main:m,assist:a};
+    let dirty=false;
     const warnings=q("month2Summary")?.querySelector(".alert.warn")?.textContent||"";
     const snapshot=()=>[q("month2Teacher")?.value,q("month2Select")?.value,q("year")?.value,q("month2Main")?.textContent,q("month2Assist")?.textContent,q("month2Summary")?.querySelector(".alert.warn")?.textContent||""].join("|");
     const signature=snapshot();
@@ -54,7 +55,7 @@ function install(calc,compile){
     const button=(label,parent,fn)=>{const b=add("button",label,parent);b.type="button";b.className="btn outline";b.onclick=fn;return b};
     const header=add("div");header.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap";
     const head=add("div","",header);add("h2","Bảng lương cá nhân · BẢN THỬ",head);const title=add("strong",name+" · "+period,head);
-    button("Đóng",header,()=>d.close());
+    button("Đóng",header,()=>requestClose());
     add("p","Dữ liệu bảng kê là số dự kiến; đối chiếu thực dạy trước khi xác nhận. Bản nháp chỉ giữ trong phiên đang mở; xuất tệp riêng để lưu lâu dài. Không đồng bộ Supabase.");
     if(warnings)add("p","Cảnh báo nguồn: "+warnings).style.color="#a45b16";
     const status=add("p","");status.setAttribute("role","status");status.style.cssText="color:#785030;font-weight:700";
@@ -107,13 +108,13 @@ function install(calc,compile){
     const summary=section("06 · Kết quả tính lương","Kết quả là dự kiến; dấu (*) luôn giữ nếu thiếu định mức trước quy đổi trợ/lẻ.");
     const result=summary.grid;result.style.display="block";result.setAttribute("aria-live","polite");
     const footer=add("div");footer.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px";
-    const save=button("Lưu nháp trong phiên",footer,()=>{const data=current();if(!data)return;drafts.set(key,clone(data.raw));status.textContent="Đã lưu nháp trong phiên cho "+name+" · "+period+". Xuất tệp để giữ sau khi đóng trang."});
+    const save=button("Lưu nháp trong phiên",footer,()=>{const data=current();if(!data)return;drafts.set(key,clone(data.raw));dirty=false;status.textContent="Đã lưu nháp trong phiên cho "+name+" · "+period+". Xuất tệp để giữ sau khi đóng trang."});
     const backup=button("Tải bản nháp JSON",footer,()=>{const data=current();if(!data)return;download(JSON.stringify(data.raw,null,2),"luong-"+period.replace("/","-")+".json","application/json");status.textContent="Đã yêu cầu tải tệp nháp. Tệp chứa dữ liệu lương riêng tư."});
     const file=add("input","",footer);file.type="file";file.accept=".json,application/json";file.hidden=true;
     button("Mở bản nháp JSON",footer,()=>file.click());
-    file.onchange=async()=>{try{if(!owner())return;const f=file.files[0];if(!f)return;if(f.size>1024*1024)throw Error("Tệp quá lớn.");const raw=clean(JSON.parse(await f.text()),key);if(!owner()||!d.isConnected)return;apply(raw);status.textContent="Đã mở nháp; cần xác nhận lại dữ liệu."}catch(e){status.textContent=e.message}finally{file.value=""}};
+    file.onchange=async()=>{try{if(!owner())return;const f=file.files[0];if(!f)return;if(f.size>1024*1024)throw Error("Tệp quá lớn.");const raw=clean(JSON.parse(await f.text()),key);if(!owner()||!d.isConnected)return;apply(raw);dirty=true;status.textContent="Đã mở nháp; cần xác nhận lại dữ liệu."}catch(e){status.textContent=e.message}finally{file.value=""}};
     const excel=button("Xuất Excel dự kiến",footer,async()=>{const data=current();if(!data||!check.checked)return;if(typeof ExcelJS==="undefined"||typeof saveAs==="undefined")return alert("Thư viện Excel chưa sẵn sàng.");excel.disabled=true;try{const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Bảng lương");ws.addRow(["BẢNG LƯƠNG DỰ KIẾN",period]);ws.addRow(["Giáo viên",name+(data.r.missing?" (*)":"")]);ws.addRow(["Nội dung","Giá trị"]);for(const row of data.rows)ws.addRow(row);ws.columns=[{width:42},{width:70}];ws.getRow(1).font={bold:true,size:16};ws.getRow(3).font={bold:true};const detail=wb.addWorksheet("Phát sinh");detail.addRow(["Loại","Ngày","Trường / tham chiếu","Nội dung","Số tiết / tiền"]);for(const [k,arr] of Object.entries(lines))for(const item of arr)detail.addRow([kinds[k][0],item.date,item.place,item.note,Number(item.value)]);detail.columns=[{width:18},{width:15},{width:30},{width:55},{width:20}];const b=await wb.xlsx.writeBuffer();if(owner()&&d.isConnected)saveAs(new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"bang-luong-du-kien-"+period.replace("/","-")+".xlsx")}catch(e){status.textContent=e.message}finally{render()}});
-    button("Đóng",footer,()=>d.close());
+    button("Đóng",footer,()=>requestClose());
     function collect(){return {schema:2,key,values:Object.fromEntries(Object.entries(inputs).map(([k,e])=>[k,e.value])),lines:clone(lines),override:override.checked,reason:reason.value.trim(),note:note.value.trim(),checked:check.checked,source}};
     function rowsFor(raw,r,known){
       const rows=[["Loại",r.full?"Cơ hữu":"Thỉnh giảng"],["Nguồn chính / trợ",m+" / "+a],["Tiết chính sử dụng",r.main],["Tiết trợ sử dụng",Number(raw.values.assist)],["Tiết lẻ",Number(raw.values.extra)],["Tiết chuyên đề",r.topic],["Tiết trưởng nhóm",r.lead],["Tổng tiết quy đổi",r.periods],["Đơn giá",r.rate],...(r.full?[["HSL",Number(raw.values.hsl)],["Định mức",r.quota],["Tiết vượt",r.over],["Lương cơ bản (tạm nếu thiếu)",r.base]]:[]),["Tiền tiết chính"+(r.full?" vượt":""),r.mainPay],["Tiền trợ",r.assistPay],["Tiền lẻ",r.extraPay],["Đồ dùng",r.supplies],["Xăng",r.gas],["Cơm",r.meal],["Khoản cộng khác",r.bonus],["Tổng thu nhập",r.gross],["Bảo hiểm",r.bh],["Công đoàn",r.cd],["Khấu trừ khác",r.deduct],["Thực nhận dự kiến",r.net]];
@@ -133,7 +134,7 @@ function install(calc,compile){
       config.forEach(w=>{w.style.display=type.value==="full"?"grid":"none";w.querySelector("input").disabled=type.value!=="full"});partNote.hidden=type.value!=="part";
       inputs.main.readOnly=inputs.assist.readOnly=!override.checked;reason.hidden=!override.checked;
       result.replaceChildren();const data=current(false);save.disabled=backup.disabled=!data;excel.disabled=!data||!check.checked;
-      if(!data){const x=add("p","Chưa đủ dữ liệu hợp lệ. Kiểm tra loại giáo viên, cấu hình, lý do điều chỉnh và các dòng phát sinh.",result);x.style.color="#b45309";return}
+      if(!data){title.textContent=name+" · "+period;title.style.color="";const x=add("p","Chưa đủ dữ liệu hợp lệ. Kiểm tra loại giáo viên, cấu hình, lý do điều chỉnh và các dòng phát sinh.",result);x.style.color="#b45309";return}
       const r=data.r;title.textContent=name+(r.missing?" (*)":"")+" · "+period;title.style.color=r.missing?"#b42318":"";
       const top=add("div","",result);top.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;margin-bottom:10px";
       for(const [label,val,color] of [["Tổng tiết quy đổi",String(r.periods),"#5b3828"],["Thực nhận dự kiến",fmt(r.net),"#276749"],[data.known?(r.diff<0?"Hoàn trả dự kiến":r.diff>0?"Nhận thêm dự kiến":"Đã chuyển đủ"):"Chưa đối soát",data.known?fmt(Math.abs(r.diff)):"—",r.diff<0?"#b42318":"#276749"]]){const b=add("div","",top);b.style.cssText="padding:10px;border-radius:10px;background:#fff1e6";add("small",label,b);const p=add("div",val,b);p.style.cssText="font-size:21px;font-weight:800;color:"+color}
@@ -141,12 +142,16 @@ function install(calc,compile){
       const table=add("table","",result);table.style.cssText="width:100%;border-collapse:collapse;font-size:13px";
       for(const [k,v] of data.rows){const tr=add("tr","",table),l=add("td",k,tr),z=add("td",typeof v==="number"?(v.toLocaleString("vi-VN")):String(v),tr);l.style.cssText="padding:6px;border-bottom:1px solid #eee";z.style.cssText="padding:6px;border-bottom:1px solid #eee;text-align:right;overflow-wrap:anywhere"}
     }
-    function changed(){check.checked=false;status.textContent="Có thay đổi chưa lưu.";render()}
+    function changed(){dirty=true;check.checked=false;status.textContent="Có thay đổi chưa lưu.";render()}
     function apply(raw){for(const k of valueKeys)if(k in raw.values)inputs[k].value=raw.values[k];override.checked=raw.override;reason.value=raw.reason;note.value=raw.note;lines=clone(raw.lines);if(!override.checked){inputs.main.value=m;inputs.assist.value=a}check.checked=false;renderLines();render()}
     override.addEventListener("change",()=>{if(!override.checked){inputs.main.value=m;inputs.assist.value=a;reason.value=""}});
-    d.addEventListener("input",e=>{if(e.target!==check)changed();else render()});d.addEventListener("change",e=>{if(e.target!==check&&e.target!==file)changed();else render()});
+    d.addEventListener("input",e=>{if(e.target!==check&&e.target!==file)changed();else render()});d.addEventListener("change",e=>{if(e.target!==check&&e.target!==file)changed();else render()});
+    function requestClose(){if(!dirty||window.confirm("Có dữ liệu chưa lưu nháp. Bạn có muốn đóng?"))d.close()}
+    d.addEventListener("cancel",e=>{e.preventDefault();requestClose()});
     d.addEventListener("close",()=>d.remove());document.body.append(d);d.showModal();
     const saved=drafts.get(key);if(saved){apply(saved);status.textContent="Đã mở nháp của phiên này. Kiểm tra lại trước khi xuất."}else{renderLines();render()}
+    const prior=[...drafts.entries()].reverse().find(([k])=>k!==key&&k.startsWith(code+"|"))?.[1];
+    if(prior)button("Dùng cấu hình lương từ tháng khác",s1.el,()=>{for(const k of ["type","hsl","quota","rate","bh","cd"])inputs[k].value=prior.values[k];changed()});
   }
   function sync(){
     if(!owner()){q("lbgSalaryTrialDialog")?.remove();q("lbgSalaryTrialOpen")?.remove();drafts.clear();return}
