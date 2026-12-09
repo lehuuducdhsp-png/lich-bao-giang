@@ -23,3 +23,16 @@ assert.throws(()=>calculate({...base,main:-1}));
 assert.throws(()=>calculate({...base,quota:''}));
 assert.throws(()=>compileDraft({values:{},lines:{topic:[{value:1.5}]}}));
 console.log('Payroll regression checks passed');
+
+assert.equal(calculate({...base,rate:50}).rate,50000);
+assert.equal(calculate({...base,rate:55}).rate,55000);
+assert.equal(calculate({...base,rate:50000}).rate,50000);
+assert.equal(calculate({...base,type:'part',rate:50}).rate,48000);
+assert.equal(compileDraft({values:{topic5:1,topic4:2,topic3:1,topic2:1},lines:{}}).v.topic,18);
+assert.equal(calculate(compileDraft({values:{...base,main:43,topic4:1,rate:50},lines:{}}).v).mainPay,350000);
+assert.equal(calculate(compileDraft({values:{...base,topic5:1},lines:{}}).v).periods,45);
+assert.equal(calculate({...base,main:43}).possible,0);
+assert.throws(()=>compileDraft({values:{topic4:1},lines:{topic:[{value:4}]}}));
+assert.throws(()=>compileDraft({values:{topic5:1,lead:1},lines:{}}));
+assert.throws(()=>compileDraft({values:{topic3:0.5},lines:{}}));
+console.log('Topic levels and rate normalization passed');
