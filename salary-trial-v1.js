@@ -118,7 +118,8 @@ function install(calc,compile){
   const drafts=new Map(),imports=new Map(),kinds={topic:["Chuyên đề","Số tiết"],supplies:["Đồ dùng","Số tiền (đ)"],paid:["Chuyển khoản","Số tiền (đ)"]};
   const clone=x=>JSON.parse(JSON.stringify(x));
   let epoch=0,refreshSeq=0,uploadBusy=false,openBusy=false;
-  const cloud=()=>window.LBGAuth?.client;
+  let authClient=window.LBGAuth?.client||null;
+  const cloud=()=>authClient||window.LBGAuth?.client;
   const periodNow=()=>{const month=Number(q("month2Select")?.value),year=Number(q("year")?.value);return Number.isInteger(month)&&month>=1&&month<=12&&Number.isInteger(year)&&year>=2000&&year<=2100?String(month).padStart(2,"0")+"/"+(month>=8?year:year+1):""};
   const validEntry=(row,period)=>{if(!row||row.payload?.period!==period||!Array.isArray(row.payload.rows)||row.payload.rows.length>1000||!Array.isArray(row.payload.costs))throw Error("Dữ liệu tổng kê lưu trên máy chủ không hợp lệ.");return {file:row.file_name,data:row.payload,revision:row.updated_at}};
   async function loadShared(period){
@@ -141,7 +142,7 @@ function install(calc,compile){
   }
   function describeShared(period,entry){return entry?"Tháng "+period+" · "+entry.data.rows.length+" giáo viên · "+entry.file:"Tháng "+period+" · Chưa có Excel, dùng TKB dự kiến"}
   async function refreshShared(){
-    const status=q("lbgPayrollSharedStatus"),period=periodNow(),seq=++refreshSeq,token=epoch;if(!status||!owner())return;
+    const status=q("lbgPayrollSharedStatus"),period=periodNow(),seq=++refreshSeq,token=epoch;if(!status||!owner()||uploadBusy)return;
     if(!period){status.textContent="Chọn tháng cần tính lương.";return}
     status.textContent="Đang đọc tổng kê tháng "+period+"…";
     try{const entry=await loadShared(period);if(seq===refreshSeq&&token===epoch&&owner()&&period===periodNow())status.textContent=describeShared(period,entry)}
@@ -391,9 +392,10 @@ function install(calc,compile){
     button("lbgSalaryTrialOpen","Quản lý bảng lương (BẢN THỬ)",openShared);
     anchor.insertAdjacentElement("afterend",panel);refreshShared();
   }
+  window.LBGAuth?.onReady?.(a=>{authClient=a?.client||window.LBGAuth?.client||null;if(owner())refreshShared()});
   sync();document.addEventListener("lbg-access-ready",sync);document.addEventListener("lbg-patch-runtime-ready",sync);
   document.addEventListener("change",e=>{if(["month2Select","year"].includes(e.target?.id)&&owner())refreshShared()});
-  window.LBGAuth?.onLogout?.(()=>{epoch++;refreshSeq++;uploadBusy=openBusy=false;drafts.clear();imports.clear();q("lbgSalaryTrialDialog")?.remove();q("lbgPayrollSharedPanel")?.remove();q("lbgSalaryTrialOpen")?.remove()});
+  window.LBGAuth?.onLogout?.(()=>{authClient=null;epoch++;refreshSeq++;uploadBusy=openBusy=false;drafts.clear();imports.clear();q("lbgSalaryTrialDialog")?.remove();q("lbgPayrollSharedPanel")?.remove();q("lbgSalaryTrialOpen")?.remove()});
 }
 install(calculate,compileDraft);
 })();
