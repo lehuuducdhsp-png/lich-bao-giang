@@ -51,3 +51,17 @@ assert.equal(prepareSalarySource(source.q).usable,true);
 source=fixture({month2Teacher:{value:'GV1'},month2Build:{click(){source.nodes.month2Teacher.value='GV2';source.nodes.month2Main={textContent:'43'};source.nodes.month2Assist={textContent:'20'}}}});
 assert.equal(prepareSalarySource(source.q).usable,false);
 console.log('Automatic monthly source checks passed');
+
+const {matchSharedTeacher,sharedTeacherFields}=require('./salary-trial-v1.js');
+const shared={data:{rows:[{name:'Giáo viên A',fields:{main:43,assist:20,extra:20,supplies:45000,topic:4}},{name:'Giáo viên B',fields:{main:28,assist:0}}]}};
+assert.equal(matchSharedTeacher(shared,'  GIÁO VIÊN A ').fields.main,43);
+assert.equal(matchSharedTeacher(shared,'Giáo viên B').fields.main,28);
+assert.equal(matchSharedTeacher(shared,'A'),null);
+assert.equal(matchSharedTeacher(shared,'Giao vien A'),null);
+assert.equal(matchSharedTeacher({data:{rows:[...shared.data.rows,shared.data.rows[0]]}},'Giáo viên A'),null);
+assert.equal(sharedTeacherFields(shared.data.rows[0]).topic,undefined);
+assert.equal(sharedTeacherFields(shared.data.rows[1]).assist,0);
+assert.equal(sharedTeacherFields({fields:{main:'43',assist:-1,extra:2.5}}).main,undefined);
+assert.equal(sharedTeacherFields({fields:{main:'43',assist:-1,extra:2.5}}).assist,undefined);
+assert.equal(sharedTeacherFields({fields:{main:'43',assist:-1,extra:2.5}}).extra,undefined);
+console.log('Shared monthly source checks passed');
