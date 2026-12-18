@@ -4,7 +4,8 @@
   const fold=v=>txt(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').toUpperCase().replace(/\s+/g,' ');
   function cellText(cell){try{const v=cell?.value;if(v==null)return'';if(typeof v==='string'||typeof v==='number'||typeof v==='boolean')return String(v);if(Array.isArray(v?.richText))return v.richText.map(x=>x?.text??'').join('');if(v?.result!=null)return typeof v.result==='object'?'':String(v.result);if(typeof v?.text==='string')return v.text;return''}catch{return''}}
   function schoolNameAt(ws,row){
-    const raw=txt(cellText(ws?.getCell?.(row,2)));if(!raw)return'';
+    const col=window.LBGTkbParserV2?.layoutColumns?.(ws)?.school||2;
+    const raw=txt(cellText(ws?.getCell?.(row,col)));if(!raw)return'';
     const lines=raw.split(/\n+/).map(x=>txt(x).replace(/\s+/g,' ')).filter(Boolean);if(!lines.length)return'';
     if(lines.length>=2){
       const a=lines[0],b=lines[1];
