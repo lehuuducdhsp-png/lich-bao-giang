@@ -40,7 +40,7 @@
     wrapped.__lbgAssignmentCacheSafe=VERSION;
     wrapped.__lbgOriginalScanAssignments=original;
     parser.scanAssignments=wrapped;
-    parser.clearAssignmentCache=ws=>{if(ws)cache.delete(ws)};
+    parser.clearAssignmentCache=ws=>{if(ws){cache.delete(ws);parser.clearReadCache?.(ws)}};
     parser.__lbgAssignmentCacheSafe=VERSION;
     root.document.dispatchEvent(new CustomEvent('lbg-tkb-assignment-cache-ready',{detail:{version:VERSION}}));
     return true;
