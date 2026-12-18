@@ -1,6 +1,7 @@
 'use strict';
 (function(){
   const VERSION='20261124.1';
+  const positionsCache=new WeakMap();
   const q=id=>document.getElementById(id);
   const txt=v=>String(v??'').replace(/\r/g,'').trim();
   const assistantCode=code=>`${txt(code).toUpperCase()}P`;
@@ -186,17 +187,28 @@
     return strictClassForPColumn(ws,row,col,base,currentLoc,parser());
   }
 
+  function assistPositions(ws,p){
+    if(positionsCache.has(ws))return positionsCache.get(ws);
+    const positions=new Map(),start=Math.max(1,Number(p.buildHeader?.(ws)?.headerRow||4)+1);
+    for(const col of p.timetableColumns?.(ws)||[]){
+      const info=p.colInfoFor?.(ws,col);if(!info)continue;
+      for(let row=start;row<=Number(ws.rowCount||0);row++){
+        const code=cellText(ws.getCell(row,col)).toUpperCase();if(!code.endsWith('P'))continue;
+        if(!positions.has(code))positions.set(code,[]);positions.get(code).push({row,col,info});
+      }
+    }
+    positionsCache.set(ws,positions);return positions;
+  }
+
   function scanAssist(ws,teacherCode){
     const p=parser(),base=txt(teacherCode).toUpperCase();
     if(!ws||!p||!base)return[];
     const target=assistantCode(base),out=[];
-    const start=Math.max(1,Number(p.buildHeader?.(ws)?.headerRow||4)+1);
+    const positions=assistPositions(ws,p).get(target)||[];
+    if(!positions.length)return[];
     let assignments=[];try{assignments=p.scanAssignments?.(ws)||[]}catch(error){console.warn('Trợ giảng (P): không đọc được phân công chính để đối chiếu.',error)}
-    for(const col of p.timetableColumns?.(ws)||[]){
-      const info=p.colInfoFor?.(ws,col);if(!info)continue;
-      for(let row=start;row<=Number(ws.rowCount||0);row++){
+    for(const {row,col,info} of positions){
         const cell=ws.getCell(row,col);
-        if(cellText(cell).toUpperCase()!==target)continue;
         const loc=p.locationAt?.(ws,row)||{};
         const specialSchedule=p.specialScheduleHintAt?.(ws,row,col)||null;
         // Hàng P cuối (95) có ô trường B95 chuyển sang Hương Vinh;
@@ -245,7 +257,6 @@
           phuTanExtraPeriodAssist:Boolean(extraHeader),
           phuTanExtraPeriodHeaderRow:extraHeader?.row||null
         });
-      }
     }
     return out.sort((a,b)=>a.day-b.day||((a.session==='Sáng'?0:1)-(b.session==='Sáng'?0:1))||a.teachingPeriod-b.teachingPeriod||a.row-b.row||a.col-b.col);
   }
@@ -308,7 +319,7 @@
     if(installed)return;installed=true;
     document.addEventListener('click',onClick,false);
     document.addEventListener('change',onChange,false);
-    window.LBGAssistPPreviewSafe={version:VERSION,assistantCode,dayCellIndex,formatClassText,assistAppendFragment,sameRowMainCandidates,pairedMainAssignment,specialPairedMainAssignment,vyDaPairedMainAssignment,classFromPairedMain,selectAssistClass,strictClassForPColumn,scanAssist,placeAssist};
+    window.LBGAssistPPreviewSafe={version:VERSION,assistantCode,dayCellIndex,formatClassText,assistAppendFragment,sameRowMainCandidates,pairedMainAssignment,specialPairedMainAssignment,vyDaPairedMainAssignment,classFromPairedMain,selectAssistClass,strictClassForPColumn,scanAssist,placeAssist,clearReadCache:ws=>positionsCache.delete(ws)};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
 })();
