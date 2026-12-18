@@ -59,6 +59,27 @@
       txt(e?.classType).toLowerCase()==='single'&&Number(e?.classRow)===r-1&&txt(e?.className));
     return pairs.length===1?pairs[0]:null;
   }
+  // New compact layout: a P adjacent to its main can inherit the class only
+  // when both raw codes, the exact previous class cell and a blank P cell
+  // prove this is a single paired assignment. Old layouts retain their rules.
+  function compactAdjacentMain(assignments,row,col,base,parser,ws,localMeta,info){
+    if(!parser?.layoutColumns?.(ws)?.compact||!ws?.getCell||
+       localMeta?.className||localMeta?.classRaw)return null;
+    const r=Number(row),c=Number(col),code=txt(base).toUpperCase();
+    if(txt(cellText(ws.getCell(r,c))).toUpperCase()!==assistantCode(code))return null;
+    const found=(assignments||[]).filter(e=>{
+      if(txt(e.code).toUpperCase()!==code||Number(e.row)!==r||Math.abs(Number(e.col)-c)!==1||
+         Number(e.classRow)!==r-1||Number(e.day)!==Number(info?.day)||txt(e.session)!==txt(info?.session)||
+         !['single','combined-explicit'].includes(txt(e.classType))||!txt(e.className))return false;
+      if(txt(cellText(ws.getCell(r,Number(e.col)))).toUpperCase()!==code)return false;
+      const source=parser.classMeta(cellText(ws.getCell(r-1,Number(e.col))));
+      if(!['single','combined-explicit'].includes(txt(source?.classType))||
+         txt(source.classDisplay)!==txt(e.className))return false;
+      const above=txt(cellText(ws.getCell(r-1,c)?.master||ws.getCell(r-1,c)));
+      return !above;
+    });
+    return found.length===1?found[0]:null;
+  }
   function classFromKnownSource(source){
     if(!source||typeof source!=='object')return emptyClass();
     const type=txt(source.classType).toLowerCase();
@@ -129,7 +150,7 @@
   }
 
   if(typeof module!=='undefined'&&module.exports){
-    module.exports={VERSION,assistantCode,dayCellIndex,formatClassText,assistAppendFragment,sameRowMainCandidates,pairedMainAssignment,specialPairedMainAssignment,vyDaPairedMainAssignment,classFromPairedMain,selectAssistClass,strictClassForPColumn};
+    module.exports={VERSION,assistantCode,dayCellIndex,formatClassText,assistAppendFragment,sameRowMainCandidates,pairedMainAssignment,specialPairedMainAssignment,vyDaPairedMainAssignment,classFromPairedMain,selectAssistClass,strictClassForPColumn,compactAdjacentMain};
     return;
   }
 
@@ -193,30 +214,32 @@
         const ownRosterPeriod=Number(extraHeader?.period)||Number(p.rosterTeachingPeriodAt?.(ws,row,col))||0;
         const specialMain=ownRosterPeriod?null:specialPairedMainAssignment(assignments,row,col,base,p,ws);
         const vyDaMain=vyDaPairedMainAssignment(assignments,row,col,base,p,ws);
+        const compactMain=compactAdjacentMain(assignments,row,col,base,p,ws,localMeta,info);
         // Với riêng cụm MỖI GV/LỚP, nếu P đặt ngay cạnh GV chính (ví dụ AR155,
         // BB160), được mượn lớp từ CHÍNH GIÁO VIÊN CÙNG MÃ trên cùng hàng.
         // Không mở rộng việc mượn lớp cho các nhóm khác, tránh sai lệch giáo án.
         const rosterPairedMain=extraHeader&&main?.phuTanExtraPeriod?main:null;
         const thanhLamMain=thanhLamSplitPairedMain(main,base,row,col);
-        const meta=p.confirmedNov18Assist?.(ws,row,col,base)||selectAssistClass(candidates,main,localMeta,vyDaMain||specialMain||rosterPairedMain||thanhLamMain);
+        const meta=p.confirmedNov18Assist?.(ws,row,col,base)||selectAssistClass(candidates,main,localMeta,vyDaMain||compactMain||specialMain||rosterPairedMain||thanhLamMain);
         const resolvedClass=txt(meta.className||meta.classDisplay||meta.classRaw)||'Lớp không xác định';
         const resolvedRaw=txt(meta.classRaw)||resolvedClass;
         const explicit=txt(meta.groupNote||resolvedRaw).match(/\bTI[ẾE]T\s*([1-5])\b/i);
         const localKnown=Boolean(localMeta.className||localMeta.classRaw),anchor=specialMain||null,vyDaAnchor=vyDaMain||null;
-        const paired=thanhLamMain||anchor||vyDaAnchor;
+        const paired=compactMain?(vyDaAnchor||compactMain):(thanhLamMain||anchor||vyDaAnchor);
         const sourceInfo=paired?{day:paired.day,session:paired.session,period:paired.period}:
           (specialSchedule?{...info,day:specialSchedule.day,session:specialSchedule.session,period:specialSchedule.period}:info);
         const sourceLoc=paired||specialSchedule?.location||loc;
-        const rosterPeriod=ownRosterPeriod||Number(paired?.teachingPeriod||paired?.rosterTeachingPeriod)||0;
+        const rosterPeriod=compactMain?Number(compactMain.teachingPeriod||compactMain.period):(ownRosterPeriod||Number(paired?.teachingPeriod||paired?.rosterTeachingPeriod)||0);
+        const actualPeriod=rosterPeriod||(explicit?Number(explicit[1]):Number(sourceInfo.period));
         out.push({
-          day:Number(sourceInfo.day),session:txt(sourceInfo.session),period:Number(sourceInfo.period),
+          day:Number(sourceInfo.day),session:txt(sourceInfo.session),period:p.layoutColumns?.(ws)?.compact?actualPeriod:Number(sourceInfo.period),
           slotDay:Number(info.day),slotSession:txt(info.session),slotPeriod:Number(info.period),
-          teachingPeriod:rosterPeriod||(explicit?Number(explicit[1]):Number(sourceInfo.period)),
+          teachingPeriod:actualPeriod,
           schoolName:txt(sourceLoc.schoolName||sourceLoc.school),siteDisplay:txt(sourceLoc.siteDisplay||sourceLoc.siteName),locationKey:txt(sourceLoc.locationKey),siteRaw:txt(sourceLoc.siteRaw),
           className:resolvedClass,classRaw:resolvedRaw,classType:txt(meta.classType),classCount:Number(meta.classCount)||1,groupNote:txt(meta.groupNote),
           address:cell.address,row,col,sourceCode:target,isAssist:true,payEligible:false,
-          pairedMainAddress:txt((vyDaAnchor||anchor||main)?.address),pairedMainCode:txt((vyDaAnchor||anchor||main)?.code),
-          assistClassSource:localKnown?'same-column-class':vyDaAnchor?'vy-da-16t11-paired-main':anchor?'special-roster-paired-main':thanhLamMain?'thanh-lam-paired-main':'unresolved',
+          pairedMainAddress:txt((vyDaAnchor||compactMain||anchor||main)?.address),pairedMainCode:txt((vyDaAnchor||compactMain||anchor||main)?.code),
+          assistClassSource:localKnown?'same-column-class':vyDaAnchor?'vy-da-16t11-paired-main':compactMain?'compact-adjacent-verified-main':anchor?'special-roster-paired-main':thanhLamMain?'thanh-lam-paired-main':'unresolved',
           assistClassRow:Number(localMeta.assistClassRow)||null,
           rosterTeachingPeriod:rosterPeriod||null,
           phuTanExtraPeriodAssist:Boolean(extraHeader),
