@@ -44,7 +44,8 @@ assert.ok(files.size<=102,`runtime module budget exceeded: ${files.size}/102`);
 // #117: tối đa thêm 3 KB mã điều phối tuần tự và phục hồi kết nối; không tăng polling/observer.
 // #118: allow up to 2 KB more for verified roster boundaries; no extra modules/polling.
 // Compact TKB header detection and guarded P matching add less than 4 KB.
-assert.ok(bytes<=1_047_000,`first-party runtime JS budget exceeded: ${bytes}/1047000 bytes`);
+// #125: allow 3 KB for worksheet indexes and idempotent picker; cold/warm cell-read regression tested separately.
+assert.ok(bytes<=1_050_000,`first-party runtime JS budget exceeded: ${bytes}/1050000 bytes`);
 assert.ok(intervals<=31,`runtime interval budget exceeded: ${intervals}/31`);
 assert.ok(bodyObservers<=40,`document.body observer budget exceeded: ${bodyObservers}/40`);
 
