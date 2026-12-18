@@ -8,7 +8,7 @@
   const VERSION='20261124.1';
   const txt=v=>String(v??'').replace(/\r/g,'').trim();
   const fold=v=>txt(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').toUpperCase().replace(/\s+/g,' ');
-  const mergeCache=new WeakMap();
+  const mergeCache=new WeakMap(),mergeColumnCache=new WeakMap(),plusCache=new WeakMap();
 
   function periodHintFromText(value){
     const f=fold(value);
@@ -50,7 +50,12 @@
     try{for(const range of Object.values(ws?._merges||{}))add(range)}catch{}
     mergeCache.set(ws,out);return out;
   }
-  function mergeFor(ws,row,col){for(const m of mergeRanges(ws))if(Number(row)>=m.r1&&Number(row)<=m.r2&&Number(col)>=m.c1&&Number(col)<=m.c2)return m;return null}
+  function mergeFor(ws,row,col){
+    if(!ws)return null;const c=Number(col),r=Number(row);
+    let cols=mergeColumnCache.get(ws);if(!cols){cols=new Map();mergeColumnCache.set(ws,cols)}
+    if(!cols.has(c))cols.set(c,mergeRanges(ws).filter(m=>c>=m.c1&&c<=m.c2));
+    for(const m of cols.get(c))if(r>=m.r1&&r<=m.r2)return m;return null
+  }
   function cellText(cell){
     try{
       const t=txt(cell?.text);if(t)return t;
@@ -541,7 +546,11 @@
     parser.vyDaAssistMainColAt=(ws,row,col)=>vyDaAssistMainColAt(ws,row,col,parser);
     parser.rosterTeachingPeriodAt=(ws,row,col)=>parser.rosterTeachingPeriodHintAt(ws,row,col)?.period||null;
     parser.explicitGroupAnchorAt=(ws,row,col)=>explicitGroupAnchorAt(ws,row,col,parser,txt(parser.locationAt?.(ws,row)?.locationKey));
-    parser.scanPlusGroupedAssignments=(ws,onlyCode='')=>scanPlusGroupedAssignments(ws,onlyCode,parser);
+    parser.scanPlusGroupedAssignments=(ws,onlyCode='')=>{
+      if(!ws)return[];
+      if(!plusCache.has(ws))plusCache.set(ws,scanPlusGroupedAssignments(ws,'',parser));
+      const want=txt(onlyCode).toUpperCase();return plusCache.get(ws).filter(e=>!want||txt(e.code).toUpperCase()===want).map(e=>({...e,locationNotes:(e.locationNotes||[]).slice()}));
+    };
     parser.__lbgRosterGroupPeriodSafeV1=VERSION;
     try{root.document.dispatchEvent(new CustomEvent('lbg-tkb-roster-group-period-ready',{detail:{version:VERSION}}))}catch{}
     return true;
@@ -554,5 +563,6 @@
     root.document.addEventListener('lbg-runtime-ready',installOnce);
     return true;
   }
-  return{VERSION,periodHintFromText,explicitGroupPeriod,periodHintAt,directSiteAt,isThuyPhu1ThreeClassHandoff,repairBoundaryLocation,assignmentToken,groupRosterCells,explicitGroupAnchorAt,applyHint,applyGroupContinuation,normalizeEntry,confirmedNov18PhuBinh,confirmedNov18Assist,scanPlusGroupedAssignments,install};
+  function clearReadCache(ws){mergeCache.delete(ws);mergeColumnCache.delete(ws);plusCache.delete(ws)}
+  return{VERSION,periodHintFromText,explicitGroupPeriod,periodHintAt,directSiteAt,isThuyPhu1ThreeClassHandoff,repairBoundaryLocation,assignmentToken,groupRosterCells,explicitGroupAnchorAt,applyHint,applyGroupContinuation,normalizeEntry,confirmedNov18PhuBinh,confirmedNov18Assist,scanPlusGroupedAssignments,install,clearReadCache};
 });
