@@ -80,3 +80,25 @@ for(const compact of [false,true]){
   assert.equal(rules.displayEntries(main,5,'Chiều',4).length,7);
 }
 console.log('OK compact and legacy headers, adjacent/independent/ambiguous P, malformed source, Vỹ Dạ, Hương Vinh, Thuận An 2, Phú Tân and export period');
+
+// #125: selection/search/render can request the same teacher list many times.
+// A warm worksheet must not trigger another full-grid scan for each request.
+{
+  const w=fixture(true),getCell=w.getCell;let reads=0;
+  w.getCell=function(r,c){reads++;return getCell.call(w,r,c)};
+  const teachers=JSON.stringify(parser.teachers(w));
+  reads=0;for(let i=0;i<8;i++)assert.equal(JSON.stringify(parser.teachers(w)),teachers);
+  assert.equal(reads,0,'warm teacher selector must not scan worksheet cells');
+  const changed=parser.teachers(w);changed[0].name='changed';assert.equal(JSON.stringify(parser.teachers(w)),teachers);
+  const a=JSON.stringify(parser.scanAssignments(w)),p=JSON.stringify(assist.scanAssist(w,'Z1'));
+  reads=0;assert.equal(JSON.stringify(assist.scanAssist(w,'Z1')),p);
+  assert.ok(reads<w.rowCount*w.columnCount/4,'warm assistant lookup must not scan the whole grid');
+  const plus=JSON.stringify(parser.scanPlusGroupedAssignments(w));
+  reads=0;assert.equal(JSON.stringify(parser.scanPlusGroupedAssignments(w)),plus);assert.equal(reads,0);
+  parser.clearAssignmentCache(w);reads=0;assert.equal(JSON.stringify(parser.teachers(w)),teachers);assert.ok(reads>0);
+  assert.equal(JSON.stringify(parser.scanAssignments(w)),a);assert.equal(JSON.stringify(assist.scanAssist(w,'Z1')),p);
+  assert.equal(JSON.stringify(parser.scanPlusGroupedAssignments(w)),plus);
+  const other=fixture(false);assert.notEqual(parser.layoutColumns(other).school,parser.layoutColumns(w).school);
+  assert.notEqual(JSON.stringify(assist.scanAssist(other,'Z1')),p,'worksheet identity must isolate cached read data');
+  console.log('OK performance cache: zero warm selector scans, indexed P and plus lookups, invalidation and sheet isolation');
+}
