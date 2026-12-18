@@ -2,6 +2,7 @@
 (function(){
   const blocked=new Set(['SÁNG','CHIỀU','THỨ','TIẾT','TỔNG','TÊN GV','TÊN GIÁO VIÊN','OFF','BUỔI','TRƯỜNG','PHÂN HIỆU','ĐIỂM TRƯỜNG','CƠ SỞ']);
   const layoutCache=new WeakMap(),headerCache=new WeakMap(),teacherCache=new WeakMap(),mergeCache=new WeakMap(),noteCache=new WeakMap();
+  const mergeColumnCache=new WeakMap(),locationCache=new WeakMap(),codeCache=new WeakMap(),teacherListCache=new WeakMap();
   const txt=v=>String(v??'').replace(/\r/g,'').trim();
   const fold=v=>txt(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').toUpperCase().replace(/\s+/g,' ');
   const accentKey=v=>fold(v).replace(/\s+/g,'');
@@ -55,7 +56,11 @@
     try{for(const range of Object.values(ws?._merges||{}))add(range)}catch{}
     mergeCache.set(ws,out);return out
   }
-  function mergeFor(ws,row,col){for(const m of mergeRanges(ws))if(row>=m.r1&&row<=m.r2&&col>=m.c1&&col<=m.c2)return m;return null}
+  function mergeFor(ws,row,col){
+    let cols=mergeColumnCache.get(ws);if(!cols){cols=new Map();mergeColumnCache.set(ws,cols)}
+    if(!cols.has(col))cols.set(col,mergeRanges(ws).filter(m=>col>=m.c1&&col<=m.c2));
+    for(const m of cols.get(col))if(row>=m.r1&&row<=m.r2)return m;return null
+  }
   function master(ws,row,col){
     const cell=ws.getCell(row,col);
     try{
@@ -161,24 +166,28 @@
     if(!code||code.length>18||blocked.has(code)||/^\d+$/.test(code)||/^\d+\s*\/\s*\d+$/.test(code))return false;
     return /^[A-ZÀ-ỸĐ0-9.]+$/.test(code)||(/^[A-ZÀ-ỸĐ0-9. ]+$/.test(code)&&/(^| )CTV($| )/.test(code))
   }
-  function codeCounts(ws){
-    const counts=new Map(),summary=teacherSummary(ws),hasSummary=summary.byCode.size>0,header=buildHeader(ws);
+  // A loaded TKB worksheet is read-only. Index the source coordinates once,
+  // then reuse them for teacher selection, reports and all-teacher analysis.
+  function codeIndex(ws){
+    if(codeCache.has(ws))return codeCache.get(ws);
+    const counts=new Map(),cells=[],summary=teacherSummary(ws),hasSummary=summary.byCode.size>0,header=buildHeader(ws);
     for(const c of timetableColumns(ws))for(let r=header.headerRow+1;r<=ws.rowCount;r++){
       const raw=txt(cellText(ws.getCell(r,c))).toUpperCase();if(!raw)continue;
       const resolved=resolveTeacherCode(ws,raw);
-      if(resolved){counts.set(resolved.code,(counts.get(resolved.code)||0)+1);continue}
+      if(resolved){counts.set(resolved.code,(counts.get(resolved.code)||0)+1);cells.push({r,c,sourceCode:raw,resolved});continue}
       if(!hasSummary&&codeLooksSafe(raw))counts.set(raw,(counts.get(raw)||0)+1)
     }
-    return counts
+    const result={counts,cells};codeCache.set(ws,result);return result
   }
   function teachers(ws){
-    const summary=teacherSummary(ws),counts=codeCounts(ws),out=[];
+    if(teacherListCache.has(ws))return teacherListCache.get(ws).map(x=>({...x}));
+    const summary=teacherSummary(ws),counts=codeIndex(ws).counts,out=[];
     for(const item of summary.ordered){
       const n=counts.get(item.code)||0;
       if(n>0)out.push({name:item.name.replace(/\s*\([^)]*\)\s*/g,' ').replace(/\s+/g,' ').trim(),code:item.code,expected:n,mapping:'summary-countif'})
     }
     if(!summary.byCode.size)for(const[code,n]of counts)out.push({name:'Mã '+code,code,expected:n,mapping:'unmapped'});
-    return out.sort((a,b)=>a.name.localeCompare(b.name,'vi'))
+    out.sort((a,b)=>a.name.localeCompare(b.name,'vi'));teacherListCache.set(ws,out);return out.map(x=>({...x}))
   }
 
   const cleanLines=raw=>txt(raw).split(/\n+/).map(x=>txt(x).replace(/^[-–]\s*/,'').replace(/\s+/g,' ')).filter(Boolean);
@@ -217,6 +226,8 @@
     cache.set(key,notes);return notes
   }
   function locationAt(ws,row){
+    let rows=locationCache.get(ws);if(!rows){rows=new Map();locationCache.set(ws,rows)}
+    if(rows.has(row)){const loc=rows.get(row);return{...loc,notes:loc.notes.slice()}}
     const columns=layoutColumns(ws);
     let schoolRaw='',schoolAnchor=1,schoolMerge=null;
     for(let r=row;r>=1&&!schoolRaw;r--){
@@ -236,7 +247,8 @@
     const school=parseSchool(schoolRaw),site=parseSite(siteRaw);
     const locationLabel=site.siteDisplay?`${school.schoolName}\n${site.siteDisplay}`:school.schoolName;
     const locationKey=`${school.schoolKey}|${site.siteKey}`;
-    return{...school,...site,locationLabel,locationKey,notes:blockNotes(ws,siteMerge,schoolMerge)}
+    const loc={...school,...site,locationLabel,locationKey,notes:blockNotes(ws,siteMerge,schoolMerge)};
+    rows.set(row,loc);return{...loc,notes:loc.notes.slice()}
   }
 
   function roomText(v){
@@ -308,10 +320,10 @@
   function scanAssignments(ws,onlyCode=''){
     if(!ws)return[];
     const list=teachers(ws),allowed=new Set(list.map(x=>txt(x.code).toUpperCase())),nameMap=new Map(list.map(x=>[txt(x.code).toUpperCase(),x.name]));
-    const want=txt(onlyCode).toUpperCase(),entries=[],cols=timetableColumns(ws),startRow=buildHeader(ws).headerRow+1;
-    for(let r=startRow;r<=ws.rowCount;r++)for(const c of cols){
-      const cell=ws.getCell(r,c),sourceCode=txt(cellText(cell)).toUpperCase();if(!sourceCode)continue;
-      const resolved=resolveTeacherCode(ws,sourceCode);if(!resolved||!allowed.has(resolved.code)||(want&&resolved.code!==want))continue;
+    const want=txt(onlyCode).toUpperCase(),entries=[];
+    for(const {r,c,sourceCode,resolved} of codeIndex(ws).cells){
+      if(!allowed.has(resolved.code)||(want&&resolved.code!==want))continue;
+      const cell=ws.getCell(r,c);
       const info=colInfoFor(ws,c);if(!info)continue;
       const cm=classAt(ws,r,c),classRow=Number(cm?.classRow);
       let loc=locationAt(ws,Number.isFinite(classRow)&&classRow>0?classRow:r);
@@ -417,7 +429,12 @@
     }catch(error){console.error('Parser V2: không làm mới được danh sách giáo viên',error)}
   }
 
-  const api={version:'2.2.3',buildHeader,colInfoFor,timetableColumns,teacherSummary,resolveTeacherCode,teachers,layoutColumns,locationAt,parseSite,classMeta,roomText,singleClassRoom,classAt,scanAssignments,analyze,dayLabel};
+  function clearReadCache(ws){
+    if(!ws)return;
+    for(const cache of [layoutCache,headerCache,teacherCache,mergeCache,noteCache,mergeColumnCache,locationCache,codeCache,teacherListCache])cache.delete(ws);
+    window.LBGAssistPPreviewSafe?.clearReadCache?.(ws);window.LBGTkbRosterGroupPeriodSafeV1?.clearReadCache?.(ws);
+  }
+  const api={version:'2.2.4',buildHeader,colInfoFor,timetableColumns,teacherSummary,resolveTeacherCode,teachers,layoutColumns,locationAt,parseSite,classMeta,roomText,singleClassRoom,classAt,scanAssignments,analyze,dayLabel,clearReadCache};
   window.LBGTkbParserV2=api;window.teachers=teachers;window.analyzeNow=analyze;
   window.colInfo=function(c){const ws=currentWs();return ws?colInfoFor(ws,c):null};
   window.LBGAllTeachers=teachers;
