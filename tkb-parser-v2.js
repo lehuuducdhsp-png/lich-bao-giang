@@ -434,7 +434,7 @@
     for(const cache of [layoutCache,headerCache,teacherCache,mergeCache,noteCache,mergeColumnCache,locationCache,codeCache,teacherListCache])cache.delete(ws);
     window.LBGAssistPPreviewSafe?.clearReadCache?.(ws);window.LBGTkbRosterGroupPeriodSafeV1?.clearReadCache?.(ws);
   }
-  const api={version:'2.2.4',buildHeader,colInfoFor,timetableColumns,teacherSummary,resolveTeacherCode,teachers,layoutColumns,locationAt,parseSite,classMeta,roomText,singleClassRoom,classAt,scanAssignments,analyze,dayLabel,clearReadCache};
+  const api={version:'2.2.3',buildHeader,colInfoFor,timetableColumns,teacherSummary,resolveTeacherCode,teachers,layoutColumns,locationAt,parseSite,classMeta,roomText,singleClassRoom,classAt,scanAssignments,analyze,dayLabel,clearReadCache};
   window.LBGTkbParserV2=api;window.teachers=teachers;window.analyzeNow=analyze;
   window.colInfo=function(c){const ws=currentWs();return ws?colInfoFor(ws,c):null};
   window.LBGAllTeachers=teachers;
