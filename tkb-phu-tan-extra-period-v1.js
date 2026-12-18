@@ -79,6 +79,7 @@
     const slotPeriod=Number(entry.slotPeriod??entry.period)||null;
     const common={
       ...entry,slotPeriod,teachingPeriod:header.period,
+      ...(parser?.layoutColumns?.(ws)?.compact?{period:header.period}:{}),
       rosterTeachingPeriod:header.period,
       rosterTeachingPeriodSource:header.sourceText,
       rosterTeachingPeriodRow:header.row,

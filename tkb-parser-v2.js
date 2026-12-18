@@ -1,7 +1,7 @@
 'use strict';
 (function(){
   const blocked=new Set(['SÁNG','CHIỀU','THỨ','TIẾT','TỔNG','TÊN GV','TÊN GIÁO VIÊN','OFF','BUỔI','TRƯỜNG','PHÂN HIỆU','ĐIỂM TRƯỜNG','CƠ SỞ']);
-  const headerCache=new WeakMap(),teacherCache=new WeakMap(),mergeCache=new WeakMap(),noteCache=new WeakMap();
+  const layoutCache=new WeakMap(),headerCache=new WeakMap(),teacherCache=new WeakMap(),mergeCache=new WeakMap(),noteCache=new WeakMap();
   const txt=v=>String(v??'').replace(/\r/g,'').trim();
   const fold=v=>txt(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').toUpperCase().replace(/\s+/g,' ');
   const accentKey=v=>fold(v).replace(/\s+/g,'');
@@ -95,6 +95,16 @@
     const cols=[...best.map.keys()].sort((a,b)=>a-b);
     best.firstCol=cols[0]||0;best.lastCol=cols[cols.length-1]||0;
     headerCache.set(ws,best);return best
+  }
+  // Locate school/site labels from the timetable header. Keep the original
+  // Excel coordinates (also used by history, conflict checks and exports).
+  function layoutColumns(ws){
+    if(layoutCache.has(ws))return layoutCache.get(ws);
+    const h=buildHeader(ws),r=h.headerRow,c=h.firstCol-3;
+    const recognized=c>=1&&r>=3&&fold(masterText(ws,r-2,c))==='TRUONG'&&
+      fold(masterText(ws,r-2,c+1))==='PHAN HIEU'&&fold(masterText(ws,r,c+2))==='TIET';
+    const columns=recognized?{school:c,site:c+1,shift:c-2,compact:c===1}:{school:2,site:3,shift:0,compact:false};
+    layoutCache.set(ws,columns);return columns;
   }
   const colInfoFor=(ws,col)=>buildHeader(ws).map.get(Number(col))||null;
   const timetableColumns=ws=>[...buildHeader(ws).map.keys()].sort((a,b)=>a-b);
@@ -207,20 +217,21 @@
     cache.set(key,notes);return notes
   }
   function locationAt(ws,row){
+    const columns=layoutColumns(ws);
     let schoolRaw='',schoolAnchor=1,schoolMerge=null;
     for(let r=row;r>=1&&!schoolRaw;r--){
-      const v=masterText(ws,r,2),parsed=parseSchool(v);
+      const v=masterText(ws,r,columns.school),parsed=parseSchool(v);
       if(parsed.schoolName&&!/^(TRƯỜNG|LỚP|TIẾT|SÁNG|CHIỀU|THỨ)$/i.test(parsed.schoolName)){
-        schoolRaw=v;schoolMerge=mergeFor(ws,r,2);schoolAnchor=schoolMerge?.r1||r
+        schoolRaw=v;schoolMerge=mergeFor(ws,r,columns.school);schoolAnchor=schoolMerge?.r1||r
       }
     }
     let siteRaw='',siteMerge=null;
     for(let r=row;r>=schoolAnchor&&!siteRaw;r--){
-      const v=masterText(ws,r,3);
+      const v=masterText(ws,r,columns.site);
       if(!v)continue;
       const f=fold(v);
       if(/^(PHAN HIEU|DIEM TRUONG|CO SO)$/.test(f))continue;
-      siteRaw=v;siteMerge=mergeFor(ws,r,3)
+      siteRaw=v;siteMerge=mergeFor(ws,r,columns.site)
     }
     const school=parseSchool(schoolRaw),site=parseSite(siteRaw);
     const locationLabel=site.siteDisplay?`${school.schoolName}\n${site.siteDisplay}`:school.schoolName;
@@ -333,12 +344,17 @@
   function analyze(ws,code,name){
     if(!ws)throw new Error('Không tìm thấy sheet tuần đã chọn.');
     if(!code)throw new Error('Chưa chọn giáo viên.');
-    const entries=scanAssignments(ws,code),warnings=[];
+    const compact=layoutColumns(ws).compact;
+    const entries=compact?(window.LBGTkbParserV2?.scanAssignments||scanAssignments)(ws,code):scanAssignments(ws,code),warnings=[];
     if(!entries.length)warnings.push(`Không tìm thấy ô mã ${code} trong vùng thời khóa biểu của sheet ${ws.name}.`);
     for(const e of entries){
       if(!e.schoolName)warnings.push(`Chưa xác định được trường tại ô ${e.address}.`);
       if(!e.className)warnings.push(`Chưa xác định được lớp/nhóm lớp tại ô ${e.address}.`);
       if(e.classType==='unknown'&&e.className)warnings.push(`Lớp/nhóm lớp tại ô ${e.address} có định dạng cần kiểm tra: ${e.className}.`);
+      if(compact&&e.classType==='combined-explicit'&&String(e.classRaw).split(/[+&]/).some(part=>!singleClassRoom(part.trim()))){
+        const rawAddr=Number(e.classRow)>0?colLetters(e.col)+e.classRow:e.address;
+        warnings.push(`Nhóm lớp tại ô nguồn ${rawAddr} có thành phần chưa hợp lệ: ${e.classRaw}. Cần xác nhận lại TKB gốc; hệ thống không tự sửa.`);
+      }
       if(e.resolution==='accent-unique'&&e.sourceCode!==e.code)warnings.push(`Chuẩn hóa mã tại ${e.address}: ${e.sourceCode} → ${e.code} vì chỉ có một mã giáo viên tương ứng sau khi bỏ dấu.`);
       for(const note of e.locationNotes||[])warnings.push(`Ghi chú tại ${e.locationLabel||e.schoolName}: ${note}`)
     }
@@ -401,7 +417,7 @@
     }catch(error){console.error('Parser V2: không làm mới được danh sách giáo viên',error)}
   }
 
-  const api={version:'2.2.3',buildHeader,colInfoFor,timetableColumns,teacherSummary,resolveTeacherCode,teachers,locationAt,parseSite,classMeta,roomText,singleClassRoom,classAt,scanAssignments,analyze,dayLabel};
+  const api={version:'2.2.3',buildHeader,colInfoFor,timetableColumns,teacherSummary,resolveTeacherCode,teachers,layoutColumns,locationAt,parseSite,classMeta,roomText,singleClassRoom,classAt,scanAssignments,analyze,dayLabel};
   window.LBGTkbParserV2=api;window.teachers=teachers;window.analyzeNow=analyze;
   window.colInfo=function(c){const ws=currentWs();return ws?colInfoFor(ws,c):null};
   window.LBGAllTeachers=teachers;

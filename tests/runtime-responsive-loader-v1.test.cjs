@@ -13,8 +13,8 @@ function scriptNames(blockName){
 }
 
 const expectedCore=[
-  'tkb-parser-v2.js?v=20261018.1',
-  'tkb-parser-school-name-fix-v1.js?v=20261018.2',
+  'tkb-parser-v2.js?v=20261018.1-124',
+  'tkb-parser-school-name-fix-v1.js?v=20261018.2-124',
   'tkb-atomic-teaching-v1.js?v=20260906.1',
   'tkb-parser-bridge-v2.js?v=20260906.3',
   'teaching-plan-progress-v1.js?v=20261029.1',
@@ -96,8 +96,8 @@ function patchNames(blockName){
 const expectedCorePatches=[
   'tkb-class-typo-fix-v1.js?v=20260913.2-116',
   'class-typo-report-path-safe-v1.js?v=20260916.1',
-  'tkb-roster-group-period-safe-v1.js?v=20261124.1-118',
-  'tkb-phu-tan-extra-period-v1.js?v=20261017.3',
+  'tkb-roster-group-period-safe-v1.js?v=20261124.1-118-124',
+  'tkb-phu-tan-extra-period-v1.js?v=20261017.3-124',
   'tkb-assignment-cache-safe-v1.js?v=20260913.1',
   'grouped-plus-report-safe-v1.js?v=20260919.1',
   'ga-per-class-history-safe-v1.js?v=20260913.1',
@@ -112,7 +112,7 @@ const expectedRuntimePatches=[
   'ga-multi-selection-bridge-v1.js?v=20260914.2',
   'sheets-ga-save-safe-v1.js?v=20260913.1',
   'report-branding-v1.js?v=20260925.2',
-  'assist-p-preview-safe-v1.js?v=20261124.1',
+  'assist-p-preview-safe-v1.js?v=20261124.1-124',
   'assist-p-summary-monthly-safe-v1.js?v=20260912.1',
   'assist-p-web-footer-safe-v1.js?v=20260912.1',
   'multi-preview-assist-sync-v1.js?v=20260914.1',

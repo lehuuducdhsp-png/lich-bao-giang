@@ -74,14 +74,15 @@
       return !a||!b||a===b;
     }catch{return true}
   }
-  function directSiteAt(ws,row){
+  function directSiteAt(ws,row,parser=null){
     const r=Number(row);if(!ws?.getCell||!Number.isFinite(r)||r<1)return{direct:false,row:r,text:'',merge:null};
-    const merge=mergeFor(ws,r,3);
+    const siteCol=parser?.layoutColumns?.(ws)?.site||3;
+    const merge=mergeFor(ws,r,siteCol);
     if(merge){
       const value=txt(cellText(ws.getCell(merge.r1,merge.c1)));
       return{direct:Boolean(value),row:r,text:value,merge,startRow:merge.r1,endRow:merge.r2};
     }
-    const value=txt(cellText(ws.getCell(r,3)));
+    const value=txt(cellText(ws.getCell(r,siteCol)));
     return{direct:Boolean(value),row:r,text:value,merge:null,startRow:r,endRow:r};
   }
   function copyLocation(entry,loc,row,reason){
@@ -112,7 +113,7 @@
     if(!ws||!entry||!parser?.locationAt)return entry;
     const row=Number(entry.row),classRow=Number(entry.classRow);
     if(!Number.isFinite(row)||!Number.isFinite(classRow)||row<=0||classRow<=0||classRow>=row)return entry;
-    const classSite=directSiteAt(ws,classRow),teacherSite=directSiteAt(ws,row);
+    const classSite=directSiteAt(ws,classRow,parser),teacherSite=directSiteAt(ws,row,parser);
     if(!teacherSite.direct)return entry;
     let classLoc={},teacherLoc={};
     try{classLoc=parser.locationAt(ws,classRow)||{}}catch{}
@@ -294,37 +295,39 @@
   // Giáo viên chính nằm AZ:BA, trợ giảng AY/BB. Chỉ áp dụng khi đúng
   // tên trường B41, đúng vùng và cả hai ghi chú; không dựa vào tuần cố định.
   function vyDaFridayAt(ws,row,col,parser=null){
-    const r=Number(row),c=Number(col);
+    const shift=parser?.layoutColumns?.(ws)?.shift||0;
+    const r=Number(row),c=Number(col)-shift;
     if(!/^\d{1,2}T\d{1,2}$/.test(txt(ws?.name).toUpperCase())||!ws?.getCell||!parser?.locationAt||
        !Number.isInteger(r)||!Number.isInteger(c)||r<41||r>56||![51,52,53,54].includes(c))return null;
-    const note=fold(cellText(ws.getCell(40,50))).replace(/[,.;:]/g,' ').replace(/\s+/g,' ').trim();
+    const note=fold(cellText(ws.getCell(40,50+shift))).replace(/[,.;:]/g,' ').replace(/\s+/g,' ').trim();
     if(note!=='TAT CA HOC TIET 4 CHIEU THU 6')return null;
-    const title=fold(cellText(ws.getCell(39,52)));
+    const title=fold(cellText(ws.getCell(39,52+shift)));
     if(title!=='HOC TIET 4')return null;
     // B41 in the real workbook contains "VỸ\n DẠ"; parser.locationAt returns
     // only the first word "VỸ". Check the complete block label instead.
-    if(fold(cellText(ws.getCell(41,2)))!=='VY DA')return null;
-    return{day:6,session:'Chiều',period:4,row:40,col:c,
-      source:'vy-da-friday-16t11',sourceText:cellText(ws.getCell(40,50))};
+    if(fold(cellText(ws.getCell(41,2+shift)))!=='VY DA')return null;
+    return{day:6,session:'Chiều',period:4,row:40,col:Number(col),
+      source:'vy-da-friday-16t11',sourceText:cellText(ws.getCell(40,50+shift))};
   }
   // Trợ giảng cùng dòng nhưng khác cột: X nằm sau W (thứ 3),
   // AY đứng TRƯỚC AZ hoặc BB đứng sau BA (thứ 6).
   // Mã GV và lớp phải được đối chiếu thêm ở nơi gọi, không ghép mặc định.
   function vyDaAssistMainColAt(ws,row,col,parser=null){
-    const r=Number(row),c=Number(col);
+    const shift=parser?.layoutColumns?.(ws)?.shift||0;
+    const r=Number(row),c=Number(col)-shift;
     if(!/^\d{1,2}T\d{1,2}$/.test(txt(ws?.name).toUpperCase())||!ws?.getCell||!parser?.locationAt||
        !Number.isInteger(r)||r<42||r>56)return null;
-    if(c===51||c===54){if(vyDaFridayAt(ws,r,c,parser))return c===51?52:53;return null}
+    if(c===51||c===54){if(vyDaFridayAt(ws,r,col,parser))return (c===51?52:53)+shift;return null}
     // New workbook (2) has BA56=D.PHƯƠNGP for AZ56=D.PHƯƠNG (class 2/8).
     // BA is used as a P column only for this verified row and matching code.
-    if(c===53&&r===56&&vyDaFridayAt(ws,r,c,parser)){
-      const main=txt(cellText(ws.getCell(r,52))).toUpperCase(),
-        assist=txt(cellText(ws.getCell(r,53))).toUpperCase();
-      return main&&assist===main+'P'?52:null;
+    if(c===53&&r===56&&vyDaFridayAt(ws,r,col,parser)){
+      const main=txt(cellText(ws.getCell(r,52+shift))).toUpperCase(),
+        assist=txt(cellText(ws.getCell(r,53+shift))).toUpperCase();
+      return main&&assist===main+'P'?52+shift:null;
     }
     if(c!==24||r>55)return null;
-    if(fold(cellText(ws.getCell(41,2)))!=='VY DA')return null;
-    return txt(cellText(ws.getCell(4,23)))==='4'?23:null;
+    if(fold(cellText(ws.getCell(41,2+shift)))!=='VY DA')return null;
+    return txt(cellText(ws.getCell(4,23+shift)))==='4'?23+shift:null;
   }
   // A Thuận An 2 roster header may be immediately ABOVE the merged campus
   // label. Verify the two class rows, seven distinct classes and each paired
@@ -432,11 +435,16 @@
     const timed=applySpecialScheduleHint(normalized,hint);
     // Các cụm đã xác minh dùng period là tiết thực, slotPeriod giữ tọa độ nguồn;
     // slotPeriod vẫn bảo toàn tiết/cột nguồn Excel để truy vết.
-    return ['phu-binh-merged-site','thuan-an-2-seven-class-roster'].includes(hint?.source)
+    const result=['phu-binh-merged-site','thuan-an-2-seven-class-roster'].includes(hint?.source)
       ?{...timed,...hint.location,period:Number(hint.period)}
       :hint?.source==='vy-da-friday-16t11'
         ?{...timed,period:Number(hint.period)}
         :timed;
+    // The compact layout uses roster columns for names, not the actual times.
+    // Align period with teachingPeriod for detail, conflict and reporting paths;
+    // the physical slotPeriod and address remain unchanged.
+    return parser?.layoutColumns?.(ws)?.compact&&[1,2,3,4,5].includes(Number(result?.teachingPeriod))
+      ?{...result,period:Number(result.teachingPeriod)}:result;
   }
 
   // Xác nhận thực dạy 18/11/2026, Phú Bình cơ sở Phú Bình: ĐỨC 3/7; NHUNG 2/7.

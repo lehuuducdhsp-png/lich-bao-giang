@@ -1,0 +1,31 @@
+name: TKB compact timetable regression
+
+on:
+  pull_request:
+    paths:
+      - 'tkb-*.js'
+      - 'assist-p-*.js'
+      - 'app-runtime-v1.js'
+      - 'patch-runtime-loader-v1.js'
+      - 'startup-warmup-v2.js'
+      - 'index.html'
+      - 'tests/tkb-compact-header-regression.test.cjs'
+      - '.github/workflows/tkb-compact-header-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compact-schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          node tests/tkb-compact-header-regression.test.cjs
+          node tests/tkb-roster-group-period-safe-v1.test.cjs
+          node tests/tkb-location-boundary-safe-v1.test.cjs
+          node tests/vy-da-23t11-period4-all-classes.test.cjs
+          node tests/phu-binh-phu-hau-16t11-real-layout.test.cjs
+          node tests/runtime-responsive-loader-v1.test.cjs
+          node tests/runtime-stability-budget-v1.test.cjs
