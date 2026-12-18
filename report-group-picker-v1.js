@@ -5,6 +5,7 @@
   const txt=v=>String(v??'').trim();
   const normCode=v=>txt(v).toUpperCase();
   let auth=null,groups=[],observer=null,applying=false,queued=false,reapplyTimer=null;
+  const renderedOptions=new WeakMap();
 
   function groupCodes(group,available){
     const allow=available instanceof Set?available:new Set((available||[]).map(normCode).filter(Boolean));
@@ -51,12 +52,15 @@
     const select=q('lbgReportGroupPicker');if(!select)return;
     const previous=select.value;
     if(!groups.length){
-      select.innerHTML='<option value="">Chưa có khối / nhóm</option>';select.disabled=true;return;
+      if(renderedOptions.get(select)==='empty')return;
+      renderedOptions.set(select,'empty');select.innerHTML='<option value="">Chưa có khối / nhóm</option>';select.disabled=true;return;
     }
-    select.innerHTML='<option value="">Chọn khối / nhóm…</option>'+groups.map(g=>{
+    const html='<option value="">Chọn khối / nhóm…</option>'+groups.map(g=>{
       const n=(g.members||[]).filter(x=>normCode(x?.teacher_code||x?.code)).length;
       return `<option value="${String(g.id).replace(/[&<>"']/g,'')}">${escapeHtml(g.name)}${n?` (${n} GV)`:''}</option>`;
     }).join('');
+    if(renderedOptions.get(select)===html)return;
+    renderedOptions.set(select,html);select.innerHTML=html;
     select.disabled=false;if(groups.some(g=>String(g.id)===previous))select.value=previous;
   }
 
@@ -125,7 +129,7 @@
       ensureUi();renderOptions();
     }catch(error){
       console.error('Không tải được khối / nhóm cho báo giảng:',error);
-      groups=[];ensureUi();const s=q('lbgReportGroupPicker');if(s){s.innerHTML='<option value="">Không tải được khối / nhóm</option>';s.disabled=true}
+      groups=[];ensureUi();const s=q('lbgReportGroupPicker');if(s){renderedOptions.delete(s);s.innerHTML='<option value="">Không tải được khối / nhóm</option>';s.disabled=true}
     }
   }
 
@@ -134,7 +138,10 @@
     document.addEventListener('change',manualTeacherChange,true);
     document.addEventListener('change',weekChanged,true);
     document.addEventListener('click',manualTeacherButtons,true);
-    observer=new MutationObserver(queueUi);observer.observe(document.body,{childList:true,subtree:true});
+    // Only restore a missing picker after a real UI rebuild; never observe our
+    // own option updates and rebuild them again every animation frame.
+    observer=new MutationObserver(()=>{const controls=q('analyze')?.closest('.controls');if(controls&&(!q('lbgReportGroupPickerLabel')||!controls.classList.contains('lbg-report-group-controls')))queueUi()});
+    observer.observe(document.body,{childList:true,subtree:true});
     document.addEventListener('lbg-access-ready',()=>{ensureUi();loadGroups()});
     window.addEventListener('beforeunload',()=>{observer?.disconnect();clearTimeout(reapplyTimer)},{once:true});
   }

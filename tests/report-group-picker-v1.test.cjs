@@ -50,3 +50,21 @@ assert.ok(/or public\.can_view_teacher_group\(g\.id,v_uid\)/i.test(migration),'T
 assert.ok(!/create or replace function public\.can_view_teacher_group/i.test(migration),'Không được nới quyền quản lý nhóm chỉ để phục vụ bộ chọn báo giảng');
 
 console.log('OK report group picker: nhóm toàn hệ thống cho quyền báo giảng, quản trị vẫn giữ phạm vi');
+
+// #125: the real picker must not rewrite its options after every DOM mutation.
+// Simulate its own childList mutation and unrelated report rendering.
+{
+  let observer,writes=0,html='',label={},frames=[];
+  const controls={classList:{contains:()=>true,add(){}}};
+  const select={value:'',disabled:true,get innerHTML(){return html},set innerHTML(v){html=v;writes++;observer?.([])}};
+  const elements={lbgReportGroupPicker:select,lbgReportGroupPickerCss:{},analyze:{closest:()=>controls}};
+  const ctx={window:{addEventListener(){}},document:{readyState:'loading',getElementById:id=>id==='lbgReportGroupPickerLabel'?label:elements[id],addEventListener(){},body:{}},requestAnimationFrame:fn=>frames.push(fn),MutationObserver:class{constructor(fn){observer=fn}observe(){}disconnect(){}},clearTimeout(){}};
+  const exposed=source.replace(/\}\)\(\);\s*$/,'window.test={bind,renderOptions,setGroups:v=>{groups=v}};})();');
+  vm.runInNewContext(exposed,ctx);const test=ctx.window.test;test.bind();
+  test.renderOptions();test.renderOptions();assert.strictEqual(writes,1);assert.strictEqual(frames.length,0);
+  test.setGroups([{id:'1',name:'Nhóm A',members:[]}]);test.renderOptions();assert.strictEqual(writes,2);
+  select.value='1';for(let i=0;i<100;i++){observer([]);test.renderOptions()}
+  assert.strictEqual(writes,2,'unchanged groups must not mutate DOM');assert.strictEqual(frames.length,0,'unrelated mutations must not enqueue UI rebuild');assert.strictEqual(select.value,'1');
+  label=null;observer([]);observer([]);assert.strictEqual(frames.length,1,'missing UI must only queue one repair');
+  console.log('OK picker idle: no option rewrite / animation-frame loop, selection preserved, targeted repair');
+}
