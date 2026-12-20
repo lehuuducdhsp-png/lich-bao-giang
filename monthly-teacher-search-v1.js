@@ -5,7 +5,7 @@
   const text=v=>String(v??'').replace(/\s+/g,' ').trim();
   const fold=v=>text(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').toUpperCase();
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let observer=null,optionObserver=null,queued=false;
+  let observer=null,optionObserver=null,observedSelect=null,queued=false;
 
   function addStyle(){
     if(q('lbgMonthlyTeacherSearchCss'))return;
@@ -56,8 +56,8 @@
 
   function close(){
     const panel=q('month2TeacherPickerPanel'),button=q('month2TeacherPickerButton');
-    if(panel)panel.hidden=true;
-    if(button)button.setAttribute('aria-expanded','false');
+    if(panel&&!panel.hidden)panel.hidden=true;
+    if(button&&button.getAttribute('aria-expanded')!=='false')button.setAttribute('aria-expanded','false');
   }
 
   function draw(query=''){
@@ -71,10 +71,10 @@
 
   function syncButton(){
     const sel=q('month2Teacher'),button=q('month2TeacherPickerButton'),label=q('month2TeacherPickerText');if(!sel||!button||!label)return;
-    const current=selected(),disabled=sel.disabled||options().length===0;
-    label.textContent=current?.label||'Chọn giáo viên…';
-    button.disabled=disabled;
-    button.title=current?.label||'';
+    const current=selected(),disabled=sel.disabled||![...sel.options].some(o=>text(o.value)),next=current?.label||'Chọn giáo viên…';
+    if(label.textContent!==next)label.textContent=next;
+    if(button.disabled!==disabled)button.disabled=disabled;
+    if(button.title!==(current?.label||''))button.title=current?.label||'';
     if(disabled)close();
   }
 
@@ -125,8 +125,9 @@
       sel.addEventListener('change',syncButton);
     }
     syncButton();
+    if(observedSelect===sel)return true;
     if(optionObserver)optionObserver.disconnect();
-    optionObserver=new MutationObserver(()=>{syncButton();const panel=q('month2TeacherPickerPanel'),input=q('month2TeacherPickerSearch');if(panel&&!panel.hidden)draw(input?.value||'')});
+    observedSelect=sel;optionObserver=new MutationObserver(()=>{syncButton();const panel=q('month2TeacherPickerPanel'),input=q('month2TeacherPickerSearch');if(panel&&!panel.hidden)draw(input?.value||'')});
     optionObserver.observe(sel,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
     return true;
   }

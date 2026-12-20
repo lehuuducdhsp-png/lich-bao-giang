@@ -17,13 +17,13 @@
     const all=sourceTeachers(ws),allowed=allowedCodes(),list=ctx.can_review_all_reports?all:all.filter(item=>allowed.has(item.code));
     const signature=[week.value,ctx.can_review_all_reports?'ALL':[...allowed].sort().join(','),list.map(item=>item.code).join(',')].join('|');
     const existing=[...teacher.options].filter(option=>txt(option.value)).map(option=>txt(option.value).toUpperCase());
-    if(!force&&lastKey===signature&&!teacher.disabled&&existing.join(',')===list.map(item=>item.code).join(','))return;
-    lastKey=signature;const previous=txt(teacher.value).toUpperCase();
-    const next='<option value="">Chọn giáo viên…</option>'+list.map(item=>`<option value="${escHtml(item.code)}" data-name="${escHtml(item.name)}">${escHtml(item.name)} — ${escHtml(item.code)}</option>`).join('');
-    if(teacher.innerHTML!==next)teacher.innerHTML=next;teacher.disabled=!list.length;
+    if(!force&&lastKey===signature&&teacher.disabled===!list.length&&existing.join(',')===list.map(item=>item.code).join(','))return;
+    lastKey=signature;const previous=txt(teacher.value).toUpperCase(),self=ownCode();
+    const next=list.length?'<option value="">Chọn giáo viên…</option>'+list.map(item=>`<option value="${escHtml(item.code)}" data-name="${escHtml(item.name)}">${escHtml(item.name)} — ${escHtml(item.code)}</option>`).join(''):`<option value="">${self?'Không tìm thấy mã '+escHtml(self)+' trong tuần này':'Tài khoản chưa được gán mã giáo viên'}</option>`;
+    if(teacher.innerHTML!==next)teacher.innerHTML=next;if(teacher.disabled!==!list.length)teacher.disabled=!list.length;
     if(q('analyze'))q('analyze').disabled=true;if(q('compare'))q('compare').disabled=true;if(q('export'))q('export').disabled=true;
     if(list.length){const self=ownCode(),selected=list.find(item=>item.code===previous)||list.find(item=>item.code===self)||list[0];teacher.value=selected.code;teacher.dispatchEvent(new Event('change',{bubbles:true}));updateScopeNote(ctx.can_review_all_reports?`Phạm vi báo giảng: Trưởng ban chuyên môn được chọn toàn bộ ${list.length} giáo viên trong tuần ${week.value}.`:`Phạm vi báo giảng: chỉ hiển thị ${ctx.is_group_leader?'bạn và các thành viên thuộc nhóm được quản lý':'chính bạn'}.`)}
-    else{const self=ownCode();teacher.innerHTML=`<option value="">${self?'Không tìm thấy mã '+escHtml(self)+' trong tuần này':'Tài khoản chưa được gán mã giáo viên'}</option>`;updateScopeNote(self?`Không tìm thấy mã giáo viên ${self} trong tuần ${week.value}. Chủ sở hữu cần kiểm tra mã tài khoản có trùng chính xác với mã trong TKB hay không.`:'Tài khoản này chưa được gán mã giáo viên trong TKB. Chủ sở hữu cần gán mã trước khi lập báo giảng.',true)}
+    else{updateScopeNote(self?`Không tìm thấy mã giáo viên ${self} trong tuần ${week.value}. Chủ sở hữu cần kiểm tra mã tài khoản có trùng chính xác với mã trong TKB hay không.`:'Tài khoản này chưa được gán mã giáo viên trong TKB. Chủ sở hữu cần gán mã trước khi lập báo giảng.',true)}
   }
 
   function schedule(force=false){if(force)lastKey='';if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;refresh(force)})}

@@ -78,7 +78,8 @@
       if(card){
         let n=card.querySelector('.lbg-access-note');
         if(!n){n=document.createElement('div');n.className='lbg-access-note';card.querySelector('.head')?.insertAdjacentElement('afterend',n)}
-        n.textContent='Phạm vi báo giảng: Trưởng ban chuyên môn được chọn và kiểm tra toàn bộ giáo viên trong TKB đang mở.';
+        const message='Phạm vi báo giảng: Trưởng ban chuyên môn được chọn và kiểm tra toàn bộ giáo viên trong TKB đang mở.';
+        if(n.textContent!==message)n.textContent=message;
       }
       return;
     }

@@ -107,9 +107,9 @@
         ['sheets-sync-security-v1.js?v=20260909.2','lbgSheetsSyncSecurityV1Script'],
         ['sheets-classraw-hotfix-v1.js?v=20260907.1','lbgSheetsClassRawHotfixV1Script'],
         ['branding-runtime-v2.js?v=20261106.1','lbgBrandingRuntimeV2'],
-        ['access-control-v1.js?v=20260806.2','lbgAccessControlV1'],
+        ['access-control-v1.js?v=20260806.2-126','lbgAccessControlV1'],
         ['self-access-guarantee-v1.js?v=20260806.1','lbgSelfAccessGuaranteeV1'],
-        ['teacher-select-refresh-v1.js?v=20260807.3','lbgTeacherSelectRefreshV1'],
+        ['teacher-select-refresh-v1.js?v=20260807.3-126','lbgTeacherSelectRefreshV1'],
         ['group-management-v1.js?v=20260804.2','lbgGroupManagementV1'],
         ['report-group-picker-v1.js?v=20260907.3-125','lbgReportGroupPickerV1Script'],
         ['group-delete-v1.js?v=20260810.1','lbgGroupDeleteV1'],
@@ -126,18 +126,18 @@
         ['branding-header-fix-v1.js?v=20260805.1','lbgBrandingHeaderFixV1'],
         ['ui-redesign-v1.js?v=20261106.1','lbgUiRedesignV1'],
         ['report-pay-rules-v1.js?v=20260908.1','lbgReportPayRulesV1Script'],
-        ['report-engine-v4.js?v=20261127.2','lbgReportEngineV4Script'],
+        ['report-engine-v4.js?v=20261127.2-126','lbgReportEngineV4Script'],
         ['sheets-ga-sync-compat-v1.js?v=20260906.1','lbgSheetsGaSyncCompatV1Script'],
         ['week-number-guard-v2.js?v=20260903.2','lbgWeekNumberGuardV2Script'],
         ['mobile-polish-v2.js?v=20260807.4','lbgMobilePolishV2'],
         ['ui-nav-dedupe-fix-v1.js?v=20260808.5','lbgUiNavDedupeFixV1'],
-        ['dashboard-finish-v1.js?v=20260808.8','lbgDashboardFinishV1'],
+        ['dashboard-finish-v1.js?v=20260808.8-126','lbgDashboardFinishV1'],
         ['checkin-history-order-v1.js?v=20260810.1','lbgCheckinHistoryOrderV1'],
         ['monthly-calendar-v3.js?v=20260927.1','lbgMonthlyCalendarV3Script'],
         ['final-visual-fix-v1.js?v=20260808.11','lbgFinalVisualFixV1Script'],
         ['section-order-fix-v1.js?v=20260808.13','lbgSectionOrderFixV1Script'],
         ['typography-polish-v1.js?v=20260808.14','lbgTypographyPolishV1Script'],
-        ['monthly-teacher-search-v1.js?v=20260808.16','lbgMonthlyTeacherSearchV1Script'],
+        ['monthly-teacher-search-v1.js?v=20260808.16-126','lbgMonthlyTeacherSearchV1Script'],
         ['role-privacy-polish-v1.js?v=20260814.2','lbgRolePrivacyPolishV1Script'],
         ['production-mode-v1.js?v=20260909.4','lbgProductionModeV1Script'],
         ['sidebar-compact-readable-v1.js?v=20260811.3','lbgSidebarCompactReadableV1'],
@@ -157,7 +157,7 @@
         ['admin-list-ux-v1.js?v=20260812.1','lbgAdminListUxV1'],
         ['checkin-monitor-compact-ux-v1.js?v=20260904.1','lbgCheckinMonitorCompactUxV1'],
         ['ga-input-visual-fix-v1.js?v=20260903.1','lbgGaInputVisualFixV1Script'],
-        ['kns-lesson-detail-v2.js?v=20260909.1','lbgKnsLessonDetailV2Script']
+        ['kns-lesson-detail-v2.js?v=20260909.1-126','lbgKnsLessonDetailV2Script']
       ];
 
       // Giữ nguyên tuyệt đối thứ tự thực thi cũ. Chỉ tải trước một cửa sổ nhỏ
