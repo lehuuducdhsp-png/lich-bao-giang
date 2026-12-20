@@ -37,7 +37,7 @@
     const badge=card?.querySelector(':scope > .head .badge');
     if(!badge)return;
     const m=txt(badge.textContent).match(/(\d{2}\/\d{2}\/\d{4})/);
-    if(m)badge.textContent=m[1];
+    if(m){if(badge.textContent!==m[1])badge.textContent=m[1]}
     else if(/PILOT|THỬ NGHIỆM/i.test(txt(badge.textContent)))badge.hidden=true;
   }
 

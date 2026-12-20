@@ -45,7 +45,8 @@ assert.ok(files.size<=102,`runtime module budget exceeded: ${files.size}/102`);
 // #118: allow up to 2 KB more for verified roster boundaries; no extra modules/polling.
 // Compact TKB header detection and guarded P matching add less than 4 KB.
 // #125: allow 3 KB for worksheet indexes and idempotent picker; cold/warm cell-read regression tested separately.
-assert.ok(bytes<=1_050_000,`first-party runtime JS budget exceeded: ${bytes}/1050000 bytes`);
+// #126: +5 KB allows shared GA history and class-specific export and idempotent UI updates; polling and module counts remain capped.
+assert.ok(bytes<=1_055_000,`first-party runtime JS budget exceeded: ${bytes}/1055000 bytes`);
 assert.ok(intervals<=31,`runtime interval budget exceeded: ${intervals}/31`);
 assert.ok(bodyObservers<=40,`document.body observer budget exceeded: ${bodyObservers}/40`);
 

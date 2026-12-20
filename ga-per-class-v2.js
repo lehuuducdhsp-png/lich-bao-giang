@@ -335,21 +335,6 @@
     }catch{}
     return fallback(ws,code);
   }
-  function manualResolverFor(a,{classSpecific=true}={}){
-    return(e,ws)=>{
-      if(ws?.name!==a?.sheet||txt(e?.code).toUpperCase()!==txt(a?.code).toUpperCase())return null;
-      const values=loadStoredValues(a),classKey=entryClassKey(e,normalizer()),locations=[txt(e?.locationKey),...(Array.isArray(e?.gaLegacyLocationKeys)?e.gaLegacyLocationKeys.map(txt):[]),txt(e?.locationLabel),txt(e?.school),txt(e?.schoolName)].filter(Boolean);
-      for(const loc of locations){
-        if(classSpecific){
-          const own=rawValue(values,classGaKey(Number(e.day),txt(e.session),loc,classKey));
-          if(own!==undefined){const n=normalizedGa(own);if(n!==null)return n}
-        }
-        const common=rawValue(values,gaKey(Number(e.day),txt(e.session),loc));
-        if(common!==undefined){const n=normalizedGa(common);if(n!==null)return n}
-      }
-      return null;
-    };
-  }
   function latestPriorSameTrack(ev){
     return(ev?.previousEvents||[]).filter(x=>x?.track===ev?.track&&normalizedGa(x?.ga)!==null).sort((a,b)=>Number(b?.date)-Number(a?.date))[0]||null;
   }
@@ -431,17 +416,30 @@
     const map=new Map(history.events.map(e=>[e,{...e,previousEvents:[...(e.previousEvents||[])]}]));
     return{...history,events:[...map.values()],byAddress:new Map([...history.byAddress].map(([k,e])=>[k,map.get(e)||e]))};
   }
-  function canonicalFor(book,sheet,c,base,opts,version){
-    const key=JSON.stringify([version,sheet,versionList().map(x=>[x.id,x.created,x.size])]);
+  function canonicalFor(book,sheet,c,base,opts,version,readOnly=false){
+    const take=readOnly?h=>h:cloneHistory;
+    const key=JSON.stringify([version,sheet,opts.startDateFor?.({name:sheet}),versionList().map(x=>[x.id,x.created,x.size])]);
     const valid=x=>x&&x.book===book&&x.key===key&&x.build===base.buildHistory&&x.scan===opts.parser.scanAssignments;
-    if(valid(historyCache)&&Date.now()-historyCache.at<5000)return Promise.resolve(cloneHistory(historyCache.history));
-    if(valid(historyFlight))return historyFlight.promise.then(cloneHistory);
+    if(valid(historyCache)&&Date.now()-historyCache.at<60000)return Promise.resolve(take(historyCache.history));
+    if(valid(historyFlight))return historyFlight.promise.then(take);
     historyCache=null;
     const job={book,key,build:base.buildHistory,scan:opts.parser.scanAssignments};
     job.promise=historyTail.then(async()=>{
       if(version!==activeVersion()||book!==bookNow())throw new Error('Đã đổi phiên bản TKB trong lúc dò GA; vui lòng phân tích lại.');
       const sources=await loadSources(book,sheet,c,opts);
       if(version!==activeVersion()||book!==bookNow())throw new Error('Đã đổi phiên bản TKB trong lúc dò GA; vui lòng phân tích lại.');
+      // Let input and painting run between cold worksheet scans.
+      if(job.scan.__lbgAssignmentCacheSafe){
+        let last=Date.now();
+        for(const ws of c.selectWeekSheets(sources,book,sheet,opts).worksheets){
+          opts.parser.scanAssignments(ws);
+          if(Date.now()-last>=12){
+            await new Promise(resolve=>setTimeout(resolve,0));
+            if(bookNow()!==book||version!==activeVersion())throw Error('Đã đổi thời khóa biểu.');
+            last=Date.now();
+          }
+        }
+      }
       const history=buildCanonicalHistoryAcrossSources(c,base,sources,book,sheet,opts);
       // Cross-version metadata must not keep decompressed worksheets alive.
       if(history.crossVersion){history.crossVersion={...history.crossVersion};delete history.crossVersion.worksheets}
@@ -449,7 +447,42 @@
       return history;
     }).finally(()=>{if(historyFlight===job)historyFlight=null});
     historyTail=job.promise.then(()=>{},()=>{});historyFlight=job;
-    return job.promise.then(cloneHistory);
+    return job.promise.then(take);
+  }
+  // One read-only snapshot for details and every teacher in an export.
+  // Never feed display defaults or stored overrides back into the timetable.
+  async function weekIndex(sheet){
+    const book=bookNow(),version=activeVersion(),p=parser(),c=cross(),base=v7();
+    if(!book||!sheet||!p||!c||!base)throw Error('Chưa tải đủ dữ liệu giáo án.');
+    const h=await canonicalFor(book,sheet,c,base,{parser:p,roleResolver,startDateFor,weekLike:weekLikeFor},version,true);
+    if(book!==bookNow()||version!==activeVersion())throw Error('Thời khóa biểu đã thay đổi.');
+    const map=new Map();
+    for(const ev of h.events)if(ev.sheet===sheet)for(const addr of ev.addresses){
+      if(!map.has(addr))map.set(addr,[]);
+      map.get(addr).push({id:ev.id,grade:ev.grade,ga:ev.ga,track:ev.track,gaSource:ev.gaSource,historyMismatch:ev.historyMismatch,teachingPeriod:ev.teachingPeriod,participants:ev.participants.map(p=>({...p,role:p.role==='CTV'?'ctv-kns':p.role}))});
+    }
+    return map;
+  }
+  function savedGa(values,e){
+    const loc=locOf(e),day=Number(e.day),session=txt(e.session);
+    return normalizedGa(classRaw(values,day,session,loc,entryClassKey(e,normalizer())))
+      ??normalizedGa(locationRaw(values,day,session,loc));
+  }
+  function suggested(ev){
+    return !ev||ev.gaSource==='conflict'||ev.historyMismatch?null:normalizedGa(ev.ga);
+  }
+  function exportCopy(a,index){
+    const entries=a.entries.map(e=>({...e})),stored=loadStoredValues(a),values={...stored},groups=new Map();
+    for(const e of entries){
+      const t=targetForEntry(e,null,normalizer());
+      if(!t||savedGa(stored,e)!==null)continue;
+      if(!groups.has(t.key))groups.set(t.key,new Set());
+      const events=index.get(e.address)||[],group=groups.get(t.key);
+      if(!events.length)group.add(null);
+      for(const ev of events)group.add(suggested(ev));
+    }
+    for(const [key,set] of groups)if(set.size===1&&!set.has(null))values[key]=String([...set][0]);
+    return decorateReport({...a,entries},values);
   }
   function rowsFor(history,a){const unique=new Map();for(const entry of a?.entries||[]){const ev=history?.byAddress?.get?.(`${a.sheet}!${entry.address}`);if(ev&&!unique.has(ev.id))unique.set(ev.id,ev)}return[...unique.values()].sort((x,y)=>x.date-y.date||dayRank(x.session)-dayRank(y.session)||x.period-y.period)}
   async function analyzeReport(a){
@@ -550,5 +583,5 @@
     };
     tick();return true;
   }
-  return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,markVerifiedPhuHauIdentityRepair,planApplications,applyPlan,verifiedStaleOnlyPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources,decorateReport,analyzeReport,repairVerifiedStaleOnly,applyReport,loadStoredValues,persistStoredValues,backupBeforeRepair,install};
+  return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,markVerifiedPhuHauIdentityRepair,planApplications,applyPlan,verifiedStaleOnlyPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources,decorateReport,weekIndex,savedGa,suggested,exportCopy,analyzeReport,repairVerifiedStaleOnly,applyReport,loadStoredValues,persistStoredValues,backupBeforeRepair,install};
 });

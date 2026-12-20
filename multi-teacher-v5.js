@@ -1,6 +1,6 @@
 'use strict';
 (function(){
-  const selected=new Map();let reports=[],previewIndex=0,ready=false,selectionSyncQueued=false;
+  const selected=new Map();let reports=[],previewIndex=0,ready=false,selectionSyncQueued=false,analyzing=false;
   const q=id=>document.getElementById(id),t=v=>String(v??'').trim(),h=v=>typeof esc==='function'?esc(v):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot',"'":'&#39;'}[c]));
   const key=v=>t(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').toUpperCase().replace(/\s+/g,' ');
   const fs=v=>t(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Đ/g,'D').replace(/đ/g,'d').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^_+|_+$/g,'')||'GIAO_VIEN';
@@ -10,14 +10,54 @@
   function teacherList(){try{const ws=wb?.getWorksheet(q('week')?.value);return ws&&window.teachers?(window.teachers(ws)||[]):[]}catch{return []}}
   function drawOptions(){const box=q('multiTeacherList');if(!box)return;const all=teacherList(),search=key(q('multiTeacherSearch')?.value||'');const list=all.filter(x=>!search||key(`${x.name} ${x.code}`).includes(search));box.innerHTML=list.length?list.map(x=>`<label class="lbg-teacher-option"><input type="checkbox" value="${h(x.code)}" ${selected.has(x.code)?'checked':''}><span>${h(x.name)} — <b>${h(x.code)}</b></span><small>${Number(x.expected)||0} tiết</small></label>`).join(''):'<div class="empty">Không tìm thấy giáo viên.</div>';box.querySelectorAll('input').forEach(i=>i.onchange=()=>{const x=all.find(v=>v.code===i.value);if(i.checked&&x)selected.set(x.code,x);else selected.delete(i.value);queueSelectionSync();});}
   function sync(){const s=q('teacher'),first=[...selected.values()][0];if(!s)return;const next=first?.code||'';if(s.value===next)return;s.value=next;s.dispatchEvent(new Event('change',{bubbles:true}));}
-  function status(){const b=q('multiTeacherButton'),all=teacherList(),list=[...selected.values()];if(!b)return;b.disabled=!all.length;b.firstElementChild.textContent=!all.length?'Chọn tuần trước':!list.length?'Chọn một hoặc nhiều giáo viên…':list.length===1?`${list[0].name} — ${list[0].code}`:`Đã chọn ${list.length} giáo viên`;q('analyze').disabled=!list.length;q('compare').disabled=list.length!==1||versions.length<2;q('compare').title=list.length>1?'So sánh chỉ hỗ trợ một giáo viên mỗi lần.':'';q('export').disabled=true;q('export').textContent=list.length>1?`⇩ Xuất Excel (${list.length} GV)`:'⇩ Xuất Excel';q('multiExportOptions')?.classList.toggle('show',list.length>1);}
+  function status(){const b=q('multiTeacherButton'),all=teacherList(),list=[...selected.values()];if(!b)return;b.disabled=!all.length;const label=!all.length?'Chọn tuần trước':!list.length?'Chọn một hoặc nhiều giáo viên…':list.length===1?`${list[0].name} — ${list[0].code}`:`Đã chọn ${list.length} giáo viên`;if(b.firstElementChild.textContent!==label)b.firstElementChild.textContent=label;q('analyze').disabled=analyzing||!list.length;q('compare').disabled=list.length!==1||versions.length<2;q('compare').title=list.length>1?'So sánh chỉ hỗ trợ một giáo viên mỗi lần.':'';q('export').disabled=true;const exportLabel=list.length>1?`⇩ Xuất Excel (${list.length} GV)`:'⇩ Xuất Excel';if(q('export').textContent!==exportLabel)q('export').textContent=exportLabel;q('multiExportOptions')?.classList.toggle('show',list.length>1);}
   function finishSelectionSync(){selectionSyncQueued=false;sync();status();document.dispatchEvent(new CustomEvent('lbg-multi-selection-change',{detail:{count:selected.size,codes:[...selected.keys()]}}));}
   function queueSelectionSync(){if(selectionSyncQueued)return;selectionSyncQueued=true;if(typeof requestAnimationFrame==='function')requestAnimationFrame(finishSelectionSync);else setTimeout(finishSelectionSync,0)}
   function ui(){const s=q('teacher');if(!s||q('multiTeacherBox'))return;s.style.display='none';const label=s.closest('label')||s.parentElement,box=document.createElement('div');box.id='multiTeacherBox';box.className='lbg-multi';box.innerHTML=`<button type="button" class="lbg-multi-btn" id="multiTeacherButton" disabled><span>Chọn tuần trước</span><span>▾</span></button><div class="lbg-multi-panel" id="multiTeacherPanel"><input class="lbg-multi-search" id="multiTeacherSearch" placeholder="Tìm tên hoặc mã giáo viên…"><div class="lbg-multi-actions"><button type="button" class="btn outline mini" id="multiSelectAll">Chọn tất cả</button><button type="button" class="btn outline mini" id="multiClearAll">Bỏ chọn</button></div><div class="lbg-multi-list" id="multiTeacherList"></div></div>`;label.appendChild(box);q('multiTeacherButton').onclick=e=>{e.stopPropagation();box.classList.toggle('open')};q('multiTeacherPanel').onclick=e=>e.stopPropagation();document.addEventListener('click',()=>box.classList.remove('open'));q('multiTeacherSearch').oninput=drawOptions;q('multiSelectAll').onclick=()=>{teacherList().forEach(x=>selected.set(x.code,x));drawOptions();finishSelectionSync()};q('multiClearAll').onclick=()=>{selected.clear();drawOptions();finishSelectionSync()};new MutationObserver(()=>{const valid=new Set(teacherList().map(x=>x.code));[...selected.keys()].forEach(c=>{if(!valid.has(c))selected.delete(c)});drawOptions();status()}).observe(s,{childList:true,subtree:true,attributes:true});q('week')?.addEventListener('change',()=>{selected.clear();setTimeout(()=>{drawOptions();finishSelectionSync()},80)});const controls=q('analyze')?.closest('.controls');if(controls&&!q('multiExportOptions')){const o=document.createElement('div');o.id='multiExportOptions';o.className='lbg-export-options';o.innerHTML='<strong>Cách xuất nhiều giáo viên:</strong><label><input type="radio" name="multiExportMode" value="workbook" checked> A — Một file Excel chung, mỗi giáo viên một sheet</label><label><input type="radio" name="multiExportMode" value="zip"> B — Một file ZIP, mỗi giáo viên một file Excel riêng</label>';controls.insertAdjacentElement('afterend',o)}drawOptions();status();}
   function picker(){const card=q('previewCard');if(!card)return;let p=q('multiPreviewPicker');if(!p){p=document.createElement('div');p.id='multiPreviewPicker';p.className='lbg-preview-picker';p.innerHTML='<b>Xem giáo viên:</b><select id="multiPreviewSelect"></select>';card.querySelector('.head')?.appendChild(p);q('multiPreviewSelect').onchange=e=>show(Number(e.target.value)||0)}p.classList.toggle('show',reports.length>1);const s=q('multiPreviewSelect');if(s){s.innerHTML=reports.map((r,i)=>`<option value="${i}">${h(r.teacherName)} — ${h(r.code)} (${r.total} tiết)</option>`).join('');s.value=String(previewIndex)}}
   function summary(){if(reports.length<2)return;const total=reports.reduce((a,r)=>a+r.total,0),schools=new Set(reports.flatMap(r=>r.entries.map(e=>key(e.school)).filter(Boolean)));q('summary').innerHTML=`<div class="sumgrid"><div class="sum"><b>${reports.length}</b><span>Giáo viên đã chọn</span></div><div class="sum"><b>${total}</b><span>Tổng số ô tiết</span></div><div class="sum"><b>${schools.size}</b><span>Số trường</span></div><div class="sum"><b>${h(q('week')?.value||'—')}</b><span>Sheet TKB</span></div></div><div class="wrap lbg-multi-table"><table><thead><tr><th>STT</th><th>Giáo viên</th><th>Mã</th><th>Tổng tiết</th><th>Cảnh báo</th></tr></thead><tbody>${reports.map((r,i)=>`<tr><td>${i+1}</td><td>${h(r.teacherName)}</td><td>${h(r.code)}</td><td><b>${r.total}</b></td><td>${r.warnings.length?`${r.warnings.length} nội dung cần xem`:'Không'}</td></tr>`).join('')}</tbody></table></div>`;const n=reports.reduce((a,r)=>a+r.warnings.length,0);q('warnings').innerHTML=n?`<div class="alert warn"><b>Đã kiểm tra ${reports.length} giáo viên:</b> có ${n} cảnh báo từ dữ liệu nguồn. Chọn từng giáo viên ở phần xem trước để kiểm tra.</div>`:'<div class="alert ok">Không phát hiện dữ liệu thiếu ở các giáo viên đã chọn.</div>'}
   function show(i){if(!reports.length)return;previewIndex=Math.max(0,Math.min(i,reports.length-1));result=reports[previewIndex];render(result);summary();picker();const save=q('saveSheets');if(save&&reports.length>1){save.textContent='☁ Lưu GV đang xem vào Google Sheets';save.title='Google Sheets lưu riêng giáo viên đang xem.'}}
-  function analyze(){const b=q('analyze');if(!b)return;b.onclick=async()=>{const list=[...selected.values()].map(x=>({...x})),ws=wb?.getWorksheet(q('week')?.value);if(!list.length)return toast('Hãy chọn ít nhất một giáo viên.');if(!ws)return toast('Không tìm thấy sheet tuần đã chọn.');const old=b.textContent;b.disabled=true;b.textContent=`Đang kiểm tra 0/${list.length} giáo viên…`;q('export').disabled=true;q('summary').innerHTML='<div class="empty">Đang đọc và đối chiếu thời khóa biểu…</div>';try{reports=[];for(let i=0;i<list.length;i++){const x=list[i];b.textContent=`Đang kiểm tra ${i+1}/${list.length}: ${x.name||x.code}`;await yieldUi();reports.push(analyzeNow(ws,x.code,x.name));if(i+1<list.length)await yieldUi()}previewIndex=0;show(0);q('export').disabled=!reports.some(r=>r.total>0);q('export').textContent=list.length>1?`⇩ Xuất Excel (${list.length} GV)`:'⇩ Xuất Excel';toast(`Đã kiểm tra ${list.length} giáo viên, tổng ${reports.reduce((a,r)=>a+r.total,0)} tiết.`);setTimeout(()=>q('previewCard')?.scrollIntoView({behavior:'smooth',block:'start'}),100)}catch(e){console.error(e);reports=[];result=null;q('summary').innerHTML=`<div class="alert warn"><b>Không kiểm tra được lịch:</b> ${h(e?.message||String(e))}</div>`;q('previewCard').hidden=true;q('detailCard').hidden=true;q('export').disabled=true}finally{b.textContent=old;b.disabled=!selected.size}}}
+  function analyze(){
+    const b=q('analyze');if(!b)return;
+    b.onclick=async()=>{
+      if(analyzing)return;
+      const list=[...selected.values()].map(x=>({...x})),book=wb,week=q('week')?.value,ws=book?.getWorksheet(week),codes=list.map(x=>x.code);
+      if(!list.length)return toast('Hãy chọn ít nhất một giáo viên.');
+      if(!ws)return toast('Không tìm thấy sheet tuần đã chọn.');
+      const current=()=>wb===book&&q('week')?.value===week&&selected.size===codes.length&&[...selected.keys()].every((code,i)=>code===codes[i]);
+      analyzing=true;
+      const old=b.textContent;
+      b.disabled=true;b.textContent=`Đang kiểm tra 0/${list.length} giáo viên…`;q('export').disabled=true;
+      q('summary').innerHTML='<div class="empty">Đang đọc và đối chiếu thời khóa biểu…</div>';
+      try{
+        const next=[];
+        reports=[];
+        for(let i=0;i<list.length;i++){
+          const x=list[i];b.textContent=`Đang kiểm tra ${i+1}/${list.length}: ${x.name||x.code}`;
+          await yieldUi(); // one paint opportunity per teacher, not two consecutive waits
+          if(!current())return;
+          next.push(analyzeNow(ws,x.code,x.name));
+        }
+        if(!current())return;
+        reports=next;previewIndex=0;show(0);
+        q('export').disabled=!reports.some(r=>r.total>0);q('export').textContent=list.length>1?`⇩ Xuất Excel (${list.length} GV)`:'⇩ Xuất Excel';
+        toast(`Đã kiểm tra ${list.length} giáo viên, tổng ${reports.reduce((a,r)=>a+r.total,0)} tiết.`);
+        setTimeout(()=>{if(current())q('previewCard')?.scrollIntoView({behavior:'smooth',block:'start'})},100);
+      }catch(e){
+        console.error(e);
+        if(current()){
+          reports=[];result=null;q('summary').innerHTML=`<div class="alert warn"><b>Không kiểm tra được lịch:</b> ${h(e?.message||String(e))}</div>`;q('previewCard').hidden=true;q('detailCard').hidden=true;q('export').disabled=true;
+        }
+      }finally{
+        analyzing=false;b.textContent=old;b.disabled=!selected.size;
+        if(!current()){
+          reports=[];result=null;q('export').disabled=true;
+          q('previewCard').hidden=true;q('detailCard').hidden=true;
+          q('summary').innerHTML='<div class="empty">Đã thay đổi tuần hoặc giáo viên. Hãy bấm Kiểm tra để tạo lịch mới.</div>';
+        }
+      }
+    }
+  }
   const schools=(a,d,s)=>[...new Set(a.entries.filter(e=>Number(e.day)===d&&e.session===s).map(e=>t(e.school)).filter(Boolean))],entries=(a,d,s,p)=>a.entries.filter(e=>Number(e.day)===d&&e.session===s&&Number(e.period)===p);
   function ga(a,d,s,school){const v=String(a?.gaValues?.[`${d}|${s}|${school}`]??'').trim();return /^\d+$/.test(v)?v:''}
   function style(c,fill,bold=false,size=12){c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.font={name:'Times New Roman',size,bold};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:fill}};c.border={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}}}

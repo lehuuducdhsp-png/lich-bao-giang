@@ -154,8 +154,9 @@
     document.querySelectorAll('.btn,button').forEach(button=>{
       const t=text(button).toLowerCase();
       const busy=button.disabled && /(đang|đợi|đọc|tải|xuất|kiểm tra|đồng bộ|lưu)/i.test(t);
-      button.classList.toggle('lbg-busy',busy);
-      if(busy)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy');
+      if(button.classList.contains('lbg-busy')!==busy)button.classList.toggle('lbg-busy',busy);
+      if(busy){if(button.getAttribute('aria-busy')!=='true')button.setAttribute('aria-busy','true')}
+      else if(button.hasAttribute('aria-busy'))button.removeAttribute('aria-busy');
     });
   }
 

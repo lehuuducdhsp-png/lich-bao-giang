@@ -90,7 +90,7 @@
   function locOf(e){
     const rawSchool=txt(e?.schoolName||e?.school),rawSite=txt(e?.siteDisplay||e?.siteName),rawLabel=txt(e?.locationLabel)||(rawSite?`${rawSchool}\n${rawSite}`:rawSchool);
     const key=txt(e?.locationKey)||`${fold(rawSchool)}|${fold(rawSite)}`;
-    const schoolName=displaySchoolName(rawSchool),siteDisplay=isThuyLuong(rawSchool)?'':rawSite,label=isThuyLuong(rawSchool)?schoolName:rawLabel;
+    const schoolName=displaySchoolName(rawSchool),siteDisplay=isThuyLuong(rawSchool)||window.LBGGaSuggestionCrossVersionV1?.isOperationalNoteSite?.(e)?'':cleanDailySiteText(rawSite),label=isThuyLuong(rawSchool)?schoolName:rawLabel;
     return{key,schoolName,siteDisplay,label,legacySchool:txt(e?.school||rawSchool)}
   }
   function locationList(a,d,s){
@@ -250,7 +250,9 @@
   function uniqueSheetName(bookOut,name){let base=txt(name).replace(/[\\/?*\[\]:]/g,' ').replace(/\s+/g,' ').trim().slice(0,31)||'GIÁO VIÊN',out=base,n=2;while(bookOut.getWorksheet(out)){const x=` (${n++})`;out=base.slice(0,31-x.length)+x}return out}
   function gaLocationText(a,d,s){
     return locationList(a,d,s).map(loc=>{
-      const lines=[loc.schoolName||loc.label];if(loc.siteDisplay)lines.push(loc.siteDisplay);lines.push(`(GA ${gaDisplayValue(a,d,s,loc)})`);return lines.join('\n')
+      const lines=[loc.schoolName||loc.label];if(loc.siteDisplay)lines.push(loc.siteDisplay);
+      const tie=a.__lbgGaProfiles?.some(p=>p.day===d&&p.session===s&&p.loc.key===loc.key&&p.tie);
+      if(tie)lines.push('(Nhiều GA)');else if(txt(gaValue(a,d,s,loc)))lines.push(`(GA ${gaDisplayValue(a,d,s,loc)})`);else lines.push('(Cần đối chiếu GA)');return lines.join('\n')
     }).join('\n/\n')
   }
   function addReportSheet(bookOut,a,name){
@@ -298,7 +300,12 @@
     const button=q('export');if(!button)return;const old=button.textContent;button.disabled=true;button.textContent='Đang tạo file…';
     try{
       if(!window.ExcelJS||!window.saveAs)throw new Error('Thư viện xuất Excel chưa sẵn sàng.');
-      const reports=reportsForExport();if(!reports.length)throw new Error('Không có tiết dạy để xuất.');
+      const originals=reportsForExport();if(!originals.length)throw new Error('Không có tiết dạy để xuất.');
+      const per=window.LBGGaPerClassV2,ws=currentWorksheet();
+      if(!per?.weekIndex)throw Error('Đang tải bộ đối chiếu giáo án. Vui lòng thử lại.');
+      const index=await per.weekIndex(originals[0].sheet);
+      if(ws!==currentWorksheet())throw Error('Đã đổi tuần trong lúc tạo file.');
+      const reports=originals.map(a=>per.exportCopy(a,index));
       const mode=document.querySelector('input[name="multiExportMode"]:checked')?.value||'workbook';
       if(reports.length===1){
         const out=new ExcelJS.Workbook();addReportSheet(out,reports[0],'TUẦN '+(reports[0].week||''));

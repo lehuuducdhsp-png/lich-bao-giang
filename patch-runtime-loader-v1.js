@@ -32,7 +32,7 @@
 
   const RUNTIME_PATCHES=[
     ['ga-suggestion-multi-apply-v1.js?v=20260920.3','lbgGaSuggestionMultiApplyV1Script'],
-    ['ga-per-class-v2.js?v=20261113.3-117','lbgGaPerClassV2Script'],
+    ['ga-per-class-v2.js?v=20261113.3-117-126','lbgGaPerClassV2Script'],
     ['ga-multi-selection-bridge-v1.js?v=20260914.2','lbgGaMultiSelectionBridgeV1Script'],
     ['sheets-ga-save-safe-v1.js?v=20260913.1','lbgSheetsGaSaveSafeV1Script'],
     ['report-branding-v1.js?v=20260925.2','lbgReportBrandingV1Script'],
@@ -150,8 +150,8 @@
         await loadSequence([
           ['checkin-shared-scan-context-v1.js?v=20260810.2','lbgCheckinSharedScanContextV1Script'],
           ['checkin-v2.js?v=20260810.1','lbgCheckinV2Script'],
-          ['checkin-date-label-v1.js?v=20260810.1','lbgCheckinDateLabelV1Script'],
-          ['checkin-professional-labels-v1.js?v=20260814.1','lbgCheckinProfessionalLabelsV1Script']
+          ['checkin-date-label-v1.js?v=20260810.1-126','lbgCheckinDateLabelV1Script'],
+          ['checkin-professional-labels-v1.js?v=20260814.1-126','lbgCheckinProfessionalLabelsV1Script']
         ]);
         state.checkinReady=true;
       }catch(error){state.errors.push(String(error?.message||error));console.error('Check-in loader:',error)}

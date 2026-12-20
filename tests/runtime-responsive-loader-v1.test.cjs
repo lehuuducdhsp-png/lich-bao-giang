@@ -27,9 +27,9 @@ const expectedModules=[
   'sheets-sync-security-v1.js?v=20260909.2',
   'sheets-classraw-hotfix-v1.js?v=20260907.1',
   'branding-runtime-v2.js?v=20261106.1',
-  'access-control-v1.js?v=20260806.2',
+  'access-control-v1.js?v=20260806.2-126',
   'self-access-guarantee-v1.js?v=20260806.1',
-  'teacher-select-refresh-v1.js?v=20260807.3',
+  'teacher-select-refresh-v1.js?v=20260807.3-126',
   'group-management-v1.js?v=20260804.2',
   'report-group-picker-v1.js?v=20260907.3-125',
   'group-delete-v1.js?v=20260810.1',
@@ -46,18 +46,18 @@ const expectedModules=[
   'branding-header-fix-v1.js?v=20260805.1',
   'ui-redesign-v1.js?v=20261106.1',
   'report-pay-rules-v1.js?v=20260908.1',
-  'report-engine-v4.js?v=20261127.2',
+  'report-engine-v4.js?v=20261127.2-126',
   'sheets-ga-sync-compat-v1.js?v=20260906.1',
   'week-number-guard-v2.js?v=20260903.2',
   'mobile-polish-v2.js?v=20260807.4',
   'ui-nav-dedupe-fix-v1.js?v=20260808.5',
-  'dashboard-finish-v1.js?v=20260808.8',
+  'dashboard-finish-v1.js?v=20260808.8-126',
   'checkin-history-order-v1.js?v=20260810.1',
   'monthly-calendar-v3.js?v=20260927.1',
   'final-visual-fix-v1.js?v=20260808.11',
   'section-order-fix-v1.js?v=20260808.13',
   'typography-polish-v1.js?v=20260808.14',
-  'monthly-teacher-search-v1.js?v=20260808.16',
+  'monthly-teacher-search-v1.js?v=20260808.16-126',
   'role-privacy-polish-v1.js?v=20260814.2',
   'production-mode-v1.js?v=20260909.4',
   'sidebar-compact-readable-v1.js?v=20260811.3',
@@ -77,7 +77,7 @@ const expectedModules=[
   'admin-list-ux-v1.js?v=20260812.1',
   'checkin-monitor-compact-ux-v1.js?v=20260904.1',
   'ga-input-visual-fix-v1.js?v=20260903.1',
-  'kns-lesson-detail-v2.js?v=20260909.1'
+  'kns-lesson-detail-v2.js?v=20260909.1-126'
 ];
 
 assert.deepEqual(scriptNames('reportCore'),expectedCore,'report/GA dependency order must remain unchanged');
@@ -108,7 +108,7 @@ const expectedCorePatches=[
 ];
 const expectedRuntimePatches=[
   'ga-suggestion-multi-apply-v1.js?v=20260920.3',
-  'ga-per-class-v2.js?v=20261113.3-117',
+  'ga-per-class-v2.js?v=20261113.3-117-126',
   'ga-multi-selection-bridge-v1.js?v=20260914.2',
   'sheets-ga-save-safe-v1.js?v=20260913.1',
   'report-branding-v1.js?v=20260925.2',
@@ -137,7 +137,7 @@ assert.match(patches,/if\(corePromise\)return corePromise/,'concurrent core requ
 assert.match(patches,/if\(runtimePromise\)return runtimePromise/,'concurrent runtime requests must share one promise');
 assert.doesNotMatch(patches,/setInterval\s*\(/,'patch loader must be lifecycle-driven, not poll continuously');
 assert.doesNotMatch(patches,/\bindexedDB\b|\blocalStorage\b|document\.cookie/,'loader refactor must not touch stored user data');
-assert.ok(expectedRuntimePatches.indexOf('ga-per-class-v2.js?v=20261113.3-117')<expectedRuntimePatches.indexOf('ga-multi-selection-bridge-v1.js?v=20260914.2'),'per-class GA must load before shared bridge');
+assert.ok(expectedRuntimePatches.indexOf('ga-per-class-v2.js?v=20261113.3-117-126')<expectedRuntimePatches.indexOf('ga-multi-selection-bridge-v1.js?v=20260914.2'),'per-class GA must load before shared bridge');
 assert.match(patches,/ga-progress-dashboard-v1\.js\?v=20261127\.2/,'GA progress dashboard must be available as an on-demand module');
 assert.match(patches,/installGaProgressLauncher\(\)/,'GA progress launcher must be installed after runtime patches are ready');
 assert.ok(expectedCorePatches.indexOf('ga-group-split-stale-repair-v1.js?v=20260920.1')<expectedCorePatches.indexOf('ga-role-track-stale-repair-v1.js?v=20260920.4'),'role-track repair must load after group-split repair');

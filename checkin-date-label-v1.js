@@ -22,10 +22,12 @@
       const h4=panel.querySelector('h4');if(!h4)continue;
       const t=String(h4.textContent||'').trim();
       if(t.includes('Hôm nay bạn dạy ở đâu?')){
-        if(!panel.querySelector('[data-lbg-today-label]')){
-          const badge=document.createElement('div');badge.dataset.lbgTodayLabel='1';badge.className='lbg-checkin-source';badge.style.marginTop='8px';badge.innerHTML=`📅 Ngày đối chiếu TKB: <b>${d.label}</b> • Giờ Việt Nam`;
+        let badge=panel.querySelector('[data-lbg-today-label]');
+        const html=`📅 Ngày đối chiếu TKB: <b>${d.label}</b> • Giờ Việt Nam`;
+        if(!badge){
+          badge=document.createElement('div');badge.dataset.lbgTodayLabel='1';badge.className='lbg-checkin-source';badge.style.marginTop='8px';badge.innerHTML=html;
           h4.insertAdjacentElement('afterend',badge);
-        }else panel.querySelector('[data-lbg-today-label]').innerHTML=`📅 Ngày đối chiếu TKB: <b>${d.label}</b> • Giờ Việt Nam`;
+        }else if(badge.innerHTML!==html)badge.innerHTML=html;
         for(const point of panel.querySelectorAll('.lbg-checkin-point')){
           const p=point.querySelector('.lbg-checkin-point-head p');if(!p||p.dataset.lbgDateDecorated==='1')continue;
           p.textContent=`${d.weekday} • ${d.pretty} • ${p.textContent}`;
