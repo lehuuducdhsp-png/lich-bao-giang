@@ -64,7 +64,7 @@
 
 (function(){
   function appendScript(src,onload){const script=document.createElement('script');script.src=src;script.async=false;if(onload)script.onload=onload;document.body.appendChild(script);return script}
-  function loadCommonModules(){appendScript('ga-editor.js?v=20260801.1');appendScript('multi-teacher-v5.js?v=20260913.1-126');appendScript('conflict-check-v5.js?v=20260803.1');appendScript('teacher-intelligence-v6.js?v=20261127.2');appendScript('weekly-stats-enhancement-v8.js?v=20261122.1')}
+  function loadCommonModules(){appendScript('ga-editor.js?v=20260801.1');appendScript('multi-teacher-v5.js?v=20260913.1-126-127');appendScript('conflict-check-v5.js?v=20260803.1');appendScript('teacher-intelligence-v6.js?v=20261127.2');appendScript('weekly-stats-enhancement-v8.js?v=20261122.1')}
   function loadDependentScripts(){
     const showAuthConfigError=()=>{const d=document.createElement('div');d.setAttribute('role','alert');d.style.cssText='position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#fff9f5;padding:20px;text-align:center';d.textContent='Không xác minh được cấu hình đăng nhập. Vui lòng tải lại trang.';document.body.appendChild(d);for(const el of document.body.children)if(el!==d&&el.tagName!=='SCRIPT'&&el.tagName!=='STYLE')el.inert=true};
     const startMode=()=>{

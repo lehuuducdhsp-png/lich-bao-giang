@@ -95,7 +95,7 @@
         ['teaching-plan-progress-v1.js?v=20261029.1','lbgTeachingPlanProgressV1Script'],
         ['conflict-check-v8.js?v=20260909.1','lbgConflictCheckV8Script'],
         ['ga-suggestion-v7.js?v=20261122.5','lbgGaSuggestionV7Script'],
-        ['ga-suggestion-cross-version-v1.js?v=20261113.3','lbgGaSuggestionCrossVersionV1Script']
+        ['ga-suggestion-cross-version-v1.js?v=20261113.3-127','lbgGaSuggestionCrossVersionV1Script']
       ];
       preloadWindow(reportCore,0,mobile?3:reportCore.length);
       await loadSequence(reportCore,mobile?{lookahead:3,yieldEvery:2}:{});
@@ -126,7 +126,7 @@
         ['branding-header-fix-v1.js?v=20260805.1','lbgBrandingHeaderFixV1'],
         ['ui-redesign-v1.js?v=20261106.1','lbgUiRedesignV1'],
         ['report-pay-rules-v1.js?v=20260908.1','lbgReportPayRulesV1Script'],
-        ['report-engine-v4.js?v=20261127.2-126','lbgReportEngineV4Script'],
+        ['report-engine-v4.js?v=20261127.2-126-127','lbgReportEngineV4Script'],
         ['sheets-ga-sync-compat-v1.js?v=20260906.1','lbgSheetsGaSyncCompatV1Script'],
         ['week-number-guard-v2.js?v=20260903.2','lbgWeekNumberGuardV2Script'],
         ['mobile-polish-v2.js?v=20260807.4','lbgMobilePolishV2'],
@@ -157,7 +157,7 @@
         ['admin-list-ux-v1.js?v=20260812.1','lbgAdminListUxV1'],
         ['checkin-monitor-compact-ux-v1.js?v=20260904.1','lbgCheckinMonitorCompactUxV1'],
         ['ga-input-visual-fix-v1.js?v=20260903.1','lbgGaInputVisualFixV1Script'],
-        ['kns-lesson-detail-v2.js?v=20260909.1-126','lbgKnsLessonDetailV2Script']
+        ['kns-lesson-detail-v2.js?v=20260909.1-126-127','lbgKnsLessonDetailV2Script']
       ];
 
       // Giữ nguyên tuyệt đối thứ tự thực thi cũ. Chỉ tải trước một cửa sổ nhỏ

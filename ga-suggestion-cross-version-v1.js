@@ -27,13 +27,19 @@
     if(!book||!name)return null;
     try{return book.getWorksheet?.(name)||book.worksheets?.find?.(ws=>ws?.name===name)||null}catch{return null}
   }
+  function yearStart(selectedStart,opts={}){
+    const configured=txt(opts.schoolYearStart||root.document?.getElementById?.('schoolYearStartDate')?.value);
+    const year=selectedStart.getFullYear()-(selectedStart.getMonth()<7?1:0);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(configured)&&Number(configured.slice(0,4))===year)return configured;
+    return year===2026?'2026-09-07':'';
+  }
   function selectWeekSheets(sources,currentBook,selectedSheet,opts={}){
     const selectedWs=selectedWorksheet(currentBook,selectedSheet),selectedStart=sheetStart(selectedWs,opts);
     if(!selectedWs||!selectedStart){
       const fallback=(currentBook?.worksheets||[]).filter(ws=>isWeekSheet(ws,opts));
       return{worksheets:fallback,selectedKey:'',weekCount:fallback.length,sourceCount:currentBook?1:0,usedFallback:true};
     }
-    const selectedKey=dateKey(selectedStart),groups=new Map();
+    const selectedKey=dateKey(selectedStart),first=yearStart(selectedStart,opts),groups=new Map();
     const all=Array.isArray(sources)?sources:[];
     for(const source of all){
       const book=source?.book;if(!book)continue;
@@ -41,11 +47,13 @@
       (book.worksheets||[]).forEach((ws,index)=>{
         if(!isWeekSheet(ws,opts))return;
         const start=sheetStart(ws,opts);if(!start||start>selectedStart)return;
-        const key=dateKey(start);if(!key)return;
+        const key=dateKey(start);if(!key||key<first)return;
         const forceSelected=book===currentBook&&ws?.name===selectedSheet;
-        const cand={ws,start,key,index,stamp,sid,forceSelected};
+        const cand={ws,start,key,index,stamp,sid,forceSelected,active:book===currentBook};
         const prev=groups.get(key);
-        if(!prev||forceSelected||(!prev.forceSelected&&(stamp>prev.stamp||(stamp===prev.stamp&&index>prev.index))))groups.set(key,cand);
+        // The open timetable is authoritative. Archives only fill missing dates.
+        if(!prev||forceSelected||(!prev.forceSelected&&(cand.active!==prev.active?cand.active:
+          stamp>prev.stamp||(stamp===prev.stamp&&index>prev.index))))groups.set(key,cand);
       });
     }
     if(!groups.has(selectedKey))groups.set(selectedKey,{ws:selectedWs,start:selectedStart,key:selectedKey,index:0,stamp:Number.MAX_SAFE_INTEGER,sid:'active',forceSelected:true});

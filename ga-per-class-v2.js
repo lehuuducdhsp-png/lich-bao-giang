@@ -417,8 +417,9 @@
     return{...history,events:[...map.values()],byAddress:new Map([...history.byAddress].map(([k,e])=>[k,map.get(e)||e]))};
   }
   function canonicalFor(book,sheet,c,base,opts,version,readOnly=false){
+    opts={...opts,schoolYearStart:typeof document==='undefined'?'':document.getElementById('schoolYearStartDate')?.value};
     const take=readOnly?h=>h:cloneHistory;
-    const key=JSON.stringify([version,sheet,opts.startDateFor?.({name:sheet}),versionList().map(x=>[x.id,x.created,x.size])]);
+    const key=JSON.stringify([version,sheet,opts.schoolYearStart,opts.startDateFor?.({name:sheet}),versionList().map(x=>[x.id,x.created,x.size])]);
     const valid=x=>x&&x.book===book&&x.key===key&&x.build===base.buildHistory&&x.scan===opts.parser.scanAssignments;
     if(valid(historyCache)&&Date.now()-historyCache.at<60000)return Promise.resolve(take(historyCache.history));
     if(valid(historyFlight))return historyFlight.promise.then(take);
@@ -471,18 +472,31 @@
   function suggested(ev){
     return !ev||ev.gaSource==='conflict'||ev.historyMismatch?null:normalizedGa(ev.ga);
   }
+  function oneAhead(ev,saved){
+    const ga=suggested(ev),seq=v7()?.seqFor(ev?.track);
+    return ga!=null&&saved!=null&&seq?.includes(ga)&&seq[seq.indexOf(ga)+1]===saved;
+  }
   function exportCopy(a,index){
-    const entries=a.entries.map(e=>({...e})),stored=loadStoredValues(a),values={...stored},groups=new Map();
+    const entries=a.entries.map(e=>({...e})),stored=loadStoredValues(a),values={...stored},groups=new Map(),review=[];
     for(const e of entries){
       const t=targetForEntry(e,null,normalizer());
-      if(!t||savedGa(stored,e)!==null)continue;
-      if(!groups.has(t.key))groups.set(t.key,new Set());
-      const events=index.get(e.address)||[],group=groups.get(t.key);
-      if(!events.length)group.add(null);
-      for(const ev of events)group.add(suggested(ev));
+      if(!t)continue;
+      if(!groups.has(t.key))groups.set(t.key,{e,events:[]});
+      const list=index.get(e.address);
+      groups.get(t.key).events.push(...(list?.length?list:[null]));
     }
-    for(const [key,set] of groups)if(set.size===1&&!set.has(null))values[key]=String([...set][0]);
-    return decorateReport({...a,entries},values);
+    for(const [key,{e,events}] of groups){
+      const set=new Set(events.map(suggested)),saved=savedGa(stored,e);
+      if(set.size!==1||set.has(null))continue;
+      const ga=[...set][0];
+      if(saved===null)values[key]=String(ga);
+      else if(saved!==ga){
+        const ahead=events.every(ev=>oneAhead(ev,saved));
+        review.push({key,e,ga,saved,ahead});
+        if(ahead)values[key]=String(ga);
+      }
+    }
+    return decorateReport({...a,entries,review},values);
   }
   function rowsFor(history,a){const unique=new Map();for(const entry of a?.entries||[]){const ev=history?.byAddress?.get?.(`${a.sheet}!${entry.address}`);if(ev&&!unique.has(ev.id))unique.set(ev.id,ev)}return[...unique.values()].sort((x,y)=>x.date-y.date||dayRank(x.session)-dayRank(y.session)||x.period-y.period)}
   async function analyzeReport(a){
@@ -583,5 +597,5 @@
     };
     tick();return true;
   }
-  return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,markVerifiedPhuHauIdentityRepair,planApplications,applyPlan,verifiedStaleOnlyPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources,decorateReport,weekIndex,savedGa,suggested,exportCopy,analyzeReport,repairVerifiedStaleOnly,applyReport,loadStoredValues,persistStoredValues,backupBeforeRepair,install};
+  return{VERSION,GA_PREFIX,LEGACY_GA_PREFIX,CLASS_PREFIX,REPAIR_BACKUP_PREFIX,normalizedGa,normalizeClassValue,classWeight,entryClassKey,locOf,gaKey,classGaKey,storageKey,repairBackupKey,buildRepairBackup,buildProfiles,targetForEntry,resolveTarget,staleRoleTrackReplacement,markVerifiedPhuHauIdentityRepair,planApplications,applyPlan,verifiedStaleOnlyPlan,makeAnalyzeDecorator,latestPriorSameTrack,markVerifiedStaleClassOverridesFromValues,markVerifiedStaleClassOverrides,buildCanonicalHistoryAcrossSources,decorateReport,weekIndex,savedGa,suggested,oneAhead,exportCopy,analyzeReport,repairVerifiedStaleOnly,applyReport,loadStoredValues,persistStoredValues,backupBeforeRepair,install};
 });
