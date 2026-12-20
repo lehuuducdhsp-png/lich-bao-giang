@@ -296,16 +296,50 @@
     return list.map(t=>{const a=analyzeNow(ws,t.code,t.name);ensureGa(a);return a}).filter(a=>reportTotals(a).total>0)
   }
   function loadScript(url,name){return new Promise((ok,no)=>{if(window[name])return ok(window[name]);const s=document.createElement('script');s.src=url;s.onload=()=>ok(window[name]);s.onerror=()=>no(new Error('Không tải được thư viện ZIP.'));document.head.appendChild(s)})}
+  function reviewGa(reports,per){
+    const count=reports.reduce((n,a)=>n+a.review.length,0);
+    if(!count)return true;
+    return new Promise(resolve=>{
+      const box=document.createElement('dialog');
+      box.style.cssText='width:min(94vw,710px);max-height:88vh;border:0;border-radius:16px;padding:22px;color:#17324a;box-shadow:0 16px 65px #132f4960';
+      box.innerHTML='<h2 style="margin:0">Đối chiếu '+count+' mục lệch GA</h2><p>Nếu số đã lưu đi trước đúng một bài, lịch lớp được chọn sẵn. Các chênh lệch khác giữ số đã lưu. Chỉ thay đổi bản xuất lần này.</p><div style="max-height:48vh;overflow:auto"></div><footer style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px"><button type="button" class="btn">Hủy</button><button type="button" class="btn">Xuất theo lựa chọn</button></footer>';
+      const list=box.querySelector('div'),fields=[];
+      for(const a of reports)for(const item of a.review){
+        const {e,saved,ga,ahead}=item,label=document.createElement('label'),select=document.createElement('select');
+        label.style.cssText='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid #d8e1ec';
+        label.textContent=[a.code,e.schoolName||e.school,e.siteDisplay,e.classRaw||e.__lbgBaseClassName,e.session+' T'+e.day].filter(Boolean).join(' · ');
+        select.style.width='auto';
+        select.add(new Option('Lịch lớp · GA '+ga,ga));
+        select.add(new Option('Đã lưu · GA '+saved,saved));
+        select.value=String(ahead?ga:saved);
+        label.append(select);list.append(label);fields.push({a,key:item.key,select});
+      }
+      const [cancel,ok]=box.querySelectorAll('button');
+      cancel.onclick=()=>box.close();
+      ok.onclick=()=>box.close('export');
+      box.onclose=()=>{
+        const accepted=box.returnValue==='export';box.remove();
+        if(accepted){
+          for(const {a,key,select} of fields)a.gaValues[key]=select.value;
+          for(const a of reports)if(a.review.length)per.decorateReport(a,a.gaValues);
+        }
+        resolve(accepted);
+      };
+      document.body.append(box);box.showModal();
+    });
+  }
   async function exportUnified(){
     const button=q('export');if(!button)return;const old=button.textContent;button.disabled=true;button.textContent='Đang tạo file…';
     try{
       if(!window.ExcelJS||!window.saveAs)throw new Error('Thư viện xuất Excel chưa sẵn sàng.');
       const originals=reportsForExport();if(!originals.length)throw new Error('Không có tiết dạy để xuất.');
-      const per=window.LBGGaPerClassV2,ws=currentWorksheet();
+      const per=window.LBGGaPerClassV2,ws=currentWorksheet(),version=activeVersion();
       if(!per?.weekIndex)throw Error('Đang tải bộ đối chiếu giáo án. Vui lòng thử lại.');
       const index=await per.weekIndex(originals[0].sheet);
       if(ws!==currentWorksheet())throw Error('Đã đổi tuần trong lúc tạo file.');
       const reports=originals.map(a=>per.exportCopy(a,index));
+      if(!await reviewGa(reports,per))return;
+      if(ws!==currentWorksheet()||version!==activeVersion())throw Error('Đã đổi tuần hoặc phiên bản trong lúc đối chiếu.');
       const mode=document.querySelector('input[name="multiExportMode"]:checked')?.value||'workbook';
       if(reports.length===1){
         const out=new ExcelJS.Workbook();addReportSheet(out,reports[0],'TUẦN '+(reports[0].week||''));

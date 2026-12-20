@@ -45,8 +45,8 @@
       const role=helper?.roleFor?.(e,ws)||{track:'kns',role:'kns',label:'KNS'},grades=gradesOf(e?.classRaw,e?.className);
       for(const grade of grades.length?grades:[null]){
         const ev=ledger?.get(e.address)?.find(x=>x.grade===grade),id=ev?.id||`${e.address}|${grade||'?'}`;if(seen.has(id))continue;seen.add(id);
-        const manual=gaValue(a,e),auto=window.LBGGaPerClassV2.suggested(ev),ga=manual??auto,track=ev?.track||role.track,title=grade&&ga!=null?lookupLesson(grade,ga,track):{kind:'unknown',title:'Chưa xác định tên bài'},participants=ev?.participants||[{code:a.code,name:a.teacherName,role:role.role,label:role.label}],tl=trackLabel(participants.find(p=>p.code===a.code)?.role||role.role,track);
-        rows.push({e,ev,grade,manual,ga,track,title,participants,trackLabel:tl,source:manual!=null?(auto!=null&&auto!==manual?'Đã lưu · Gợi ý GA '+auto:'Đã lưu'):ga==null?'Cần đối chiếu':'Theo lịch sử lớp'});
+        const manual=gaValue(a,e),auto=window.LBGGaPerClassV2.suggested(ev),ahead=window.LBGGaPerClassV2.oneAhead(ev,manual),ga=ahead?auto:manual??auto,track=ev?.track||role.track,title=grade&&ga!=null?lookupLesson(grade,ga,track):{kind:'unknown',title:'Chưa xác định tên bài'},participants=ev?.participants||[{code:a.code,name:a.teacherName,role:role.role,label:role.label}],tl=trackLabel(participants.find(p=>p.code===a.code)?.role||role.role,track);
+        rows.push({e,ev,grade,manual,ga,track,title,participants,trackLabel:tl,source:ahead?'Theo lịch lớp · GA đã lưu '+manual+' đi trước một bài':manual!=null?(auto!=null&&auto!==manual?'Đã lưu · Gợi ý GA '+auto:'Đã lưu'):ga==null?'Cần đối chiếu':'Theo lịch sử lớp'});
       }
     }
     return rows;
@@ -72,7 +72,7 @@
       const e=r.e,lesson=r.title,collab=r.participants.length>1?r.participants.map(p=>p.name||p.code).join(' + '):'—',override=lesson?.overridden?`<span class="lbg-plan-note">Quy ước vận hành: GA ${r.ga} lấy tên bài gốc tiết ${lesson.sourcePeriod}.</span>`:'',source=`<span class="lbg-plan-note">${esc(r.source)}</span>`;
       return`<tr><td>${i+1}</td><td>Thứ ${Number(e.day)===8?'CN':esc(e.day)}<br><small>${esc(entryDate(a,e)||'—')}</small></td><td>${esc(e.session||'')}</td><td style="white-space:pre-line">${esc(e.locationLabel||e.schoolName||e.school||'—')}</td><td>${esc(e.classRaw||e.className||'—')}</td><td><b>Tiết ${esc(r.ev?.teachingPeriod||H().actualPeriod(e)||'—')}</b></td><td><span class="lbg-plan-track ${r.trackLabel.cls}">${esc(r.trackLabel.label)}</span></td><td class="lbg-plan-ga">${r.ga==null?'—':`GA ${esc(r.ga)}`}${source}</td><td class="lbg-plan-title">${lesson?.kind==='lesson'||lesson?.kind==='kns'||lesson?.kind==='stem'?esc(lesson.title):`<span class="lbg-plan-warn">${esc(lesson?.title||'Chưa xác định')}</span>`}${override}</td><td>${collab==='—'?'—':`<span class="lbg-plan-collab">🤝 ${esc(collab)}</span>`}</td></tr>`;
     }).join('');
-    const status=ensureStatusHost();if(status){const k=rows.filter(r=>r.track==='kns'&&r.participants.some(p=>p.role!=='ctv-kns')).length,c=rows.filter(r=>r.participants.some(p=>p.role==='ctv-kns')).length,s=rows.filter(r=>r.track==='stem').length,auto=rows.filter(r=>r.manual==null&&r.ga!=null).length;status.textContent=`📘 KNS ${k} · 🔴 STEM ${s} · 🔵 CTV KNS ${c} · GA tự dò ${auto}`;status.title='Ưu tiên GA đã lưu cho lớp.'}
+    const status=ensureStatusHost();if(status){const k=rows.filter(r=>r.track==='kns'&&r.participants.some(p=>p.role!=='ctv-kns')).length,c=rows.filter(r=>r.participants.some(p=>p.role==='ctv-kns')).length,s=rows.filter(r=>r.track==='stem').length,auto=rows.filter(r=>r.manual==null&&r.ga!=null).length;status.textContent=`📘 KNS ${k} · 🔴 STEM ${s} · 🔵 CTV KNS ${c} · GA tự dò ${auto}`;status.title='Đối chiếu số đã lưu với lịch sử lớp trước khi xuất.'}
   }
 
   async function sync(){
