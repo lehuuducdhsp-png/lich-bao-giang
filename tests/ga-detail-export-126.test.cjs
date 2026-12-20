@@ -16,6 +16,7 @@ const per=ctx.LBGGaPerClassV2,detail=ctx.LBGKnsLessonDetailV2;
 (async()=>{
   const a={sheet:'21T9',entries:weeks[2].entries,code:'T',gaValues:{}},before=JSON.stringify(a);
   const index=await detail.buildLedger(a);
+  assert.deepEqual(Array.from(detail.gradesOf('2/B + 1/C')),[2,1]);
   const rows=detail.rowRecords(a,index);
   assert.deepEqual(Array.from(rows,r=>r.ga),[4,2],'other class and STEM do not advance 5/6, future week ignored');
   const copy=per.exportCopy(a,index);

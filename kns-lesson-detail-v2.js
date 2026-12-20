@@ -17,7 +17,7 @@
     }
     return null;
   }
-  function gradesOf(...values){return H()?.gradesOf?.(...values)||[]}
+  function gradesOf(...values){return window.LBGGaSuggestionV7?.gradesOf?.(...values)||H()?.gradesOf?.(...values)||[]}
   function lookupLesson(grade,ga,track='kns'){
     grade=Number(grade);ga=Number(ga);
     if(track==='kns'&&(grade===4||grade===5)&&ga===13)return{kind:'moved',grade,ga,track,movedTo:12,title:`GA ${ga} đã chuyển thành GA 12`};
